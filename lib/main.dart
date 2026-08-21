@@ -48,7 +48,7 @@ class _StartupScreenState extends State<StartupScreen> {
 
   Future<void> _openLogin() async {
     // Se conserva una transición breve; Firebase se inicializará aquí más adelante.
-    await Future<void>.delayed(const Duration(milliseconds: 350));
+    await Future<void>.delayed(const Duration(milliseconds: 900));
     if (mounted) {
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
@@ -242,13 +242,12 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ],
                   ),
-                  if (MediaQuery.viewInsetsOf(context).bottom == 0)
-                    const Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.only(top: 12),
-                        child: RuralLandscape(height: double.infinity),
-                      ),
+                  const Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(0, 12, 0, 12),
+                      child: RuralLandscape(height: double.infinity),
                     ),
+                  ),
                 ],
               ),
             ),
