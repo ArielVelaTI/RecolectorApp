@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "813393863909",
+    "project_id": "registro-leche-empresa",
+    "storage_bucket": "registro-leche-empresa.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:813393863909:android:b862dc45432971342a600c",
+        "android_client_info": {
+          "package_name": "com.registroleche.registro_leche"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC_DAMC4xxRZpFzfhxqz32tsx13CEPgw6g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
