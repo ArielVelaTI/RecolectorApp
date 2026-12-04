@@ -26,7 +26,14 @@ service cloud.firestore {
     match /producers/{producerId} {
       allow get, list: if signedIn() &&
           (isAdmin() || resource.data.collectorId == request.auth.uid);
-      allow create, update, delete: if isAdmin();
+      // El administrador gestiona todos los proveedores. Un recolector puede
+      // dar de alta únicamente proveedores nuevos asignados a su propio UID.
+      allow create: if isAdmin() || (signedIn() &&
+          request.resource.data.collectorId == request.auth.uid);
+      allow update: if isAdmin() || (signedIn() &&
+          resource.data.collectorId == request.auth.uid &&
+          request.resource.data.collectorId == resource.data.collectorId);
+      allow delete: if isAdmin();
     }
 
     // Cada recolector crea entregas solo para productores que le pertenecen.
@@ -36,7 +43,51 @@ service cloud.firestore {
           get(/databases/$(database)/documents/producers/$(request.resource.data.producerId)).data.collectorId == request.auth.uid;
       allow get, list: if signedIn() &&
           (isAdmin() || resource.data.collectorId == request.auth.uid);
-      allow update, delete: if isAdmin();
+      // El recolector puede corregir sus propios registros (litros u observación)
+      // sin cambiar el proveedor, fecha ni propietario de la entrega.
+      allow update: if isAdmin() || (signedIn() &&
+          resource.data.collectorId == request.auth.uid &&
+          request.resource.data.collectorId == resource.data.collectorId &&
+          request.resource.data.producerId == resource.data.producerId &&
+          request.resource.data.deliveryDate == resource.data.deliveryDate &&
+          get(/databases/$(database)/documents/producers/$(resource.data.producerId)).data.collectorId == request.auth.uid);
+      allow delete: if isAdmin();
+    }
+
+    // Precio vigente e historial. El personal autenticado puede consultar el
+    // valor usado por los reportes; solamente administradores lo modifican.
+    match /settings/milk_price {
+      allow read: if signedIn();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /price_history/{priceId} {
+      allow read: if signedIn();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Ajustes de pago y cierre de quincena, aislados por recolector.
+    match /payment_adjustments/{adjustmentId} {
+      allow get, list: if signedIn() &&
+          (isAdmin() || resource.data.collectorId == request.auth.uid);
+      allow create: if signedIn() &&
+          request.resource.data.collectorId == request.auth.uid;
+      allow update: if isAdmin() || (signedIn() &&
+          resource.data.collectorId == request.auth.uid &&
+          request.resource.data.collectorId == resource.data.collectorId);
+      allow delete: if isAdmin() || (signedIn() &&
+          resource.data.collectorId == request.auth.uid);
+    }
+
+    match /fortnight_closures/{closureId} {
+      allow get, list: if signedIn() &&
+          (isAdmin() || resource.data.collectorId == request.auth.uid);
+      allow create: if signedIn() &&
+          request.resource.data.collectorId == request.auth.uid;
+      allow update: if isAdmin() || (signedIn() &&
+          resource.data.collectorId == request.auth.uid &&
+          request.resource.data.collectorId == resource.data.collectorId);
+      allow delete: if isAdmin();
     }
 
     // Las demás colecciones quedan bloqueadas hasta crear sus reglas específicas.

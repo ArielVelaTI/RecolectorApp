@@ -1,20 +1,32 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+
+import 'firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
+  await Firebase.initializeApp(
+      options: kIsWeb ? DefaultFirebaseOptions.web : null);
   runApp(const RegistroLecheApp());
 }
 
 class AppColors {
-  static const green = Color(0xFF168343);
-  static const ink = Color(0xFF202124);
-  static const muted = Color(0xFF5F6368);
+  static const navy = Color(0xFF1E4E5F);
+  static const green = Color(0xFF2E7D5B);
+  static const cream = Color(0xFFFAF8F5);
+  static const surface = Color(0xFFFFFFFF);
+  static const border = Color(0xFFE6E2DA);
+  static const ink = Color(0xFF1F292E);
+  static const muted = Color(0xFF66747B);
 }
 
 class RegistroLecheApp extends StatelessWidget {
@@ -25,11 +37,68 @@ class RegistroLecheApp extends StatelessWidget {
         title: 'Registro de Leche',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: AppColors.green),
-          scaffoldBackgroundColor: Colors.white,
+          colorScheme: ColorScheme.fromSeed(
+              seedColor: AppColors.green, surface: AppColors.cream),
+          scaffoldBackgroundColor: AppColors.cream,
+          appBarTheme: const AppBarTheme(
+            backgroundColor: AppColors.navy,
+            foregroundColor: Colors.white,
+            elevation: 0,
+          ),
+          cardTheme: const CardThemeData(
+            color: AppColors.surface,
+            elevation: 0,
+            margin: EdgeInsets.zero,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.all(Radius.circular(10)),
+              side: BorderSide(color: AppColors.border),
+            ),
+          ),
+          inputDecorationTheme: InputDecorationTheme(
+            filled: true,
+            fillColor: Colors.white,
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(color: AppColors.border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(color: AppColors.border),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(color: AppColors.green, width: 1.5),
+            ),
+          ),
+          navigationBarTheme: const NavigationBarThemeData(
+            backgroundColor: AppColors.navy,
+            indicatorColor: Color(0x3346A878),
+            labelTextStyle: WidgetStatePropertyAll(
+                TextStyle(fontSize: 11, color: Color(0xFFEAF2ED))),
+            iconTheme: WidgetStatePropertyAll(
+                IconThemeData(color: Color(0xFFEAF2ED))),
+          ),
           useMaterial3: true,
         ),
         home: const StartupScreen(),
+      );
+}
+
+class _LactiHeader extends StatelessWidget {
+  const _LactiHeader({this.subtitle = 'Don Paguay · Ecuador'});
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('LactiControl',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          Text(subtitle,
+              style: const TextStyle(fontSize: 9, color: Color(0xD9FFFFFF))),
+        ],
       );
 }
 
@@ -422,7 +491,7 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (role == 'collector') {
-      return CollectorDashboard(name: name);
+      return CollectorDashboard(name: name, role: 'Recolector');
     }
     return AdminDashboard(name: name);
   }
@@ -468,6 +537,14 @@ class AdminDashboard extends StatelessWidget {
                 subtitle: 'Crear datos del productor y asignar recolector.',
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                     builder: (_) => const AddProducerScreen())),
+              ),
+              const SizedBox(height: 13),
+              _AdminActionCard(
+                icon: Icons.sell_outlined,
+                title: 'Precio por litro',
+                subtitle: 'Definir el valor vigente e historial de precios.',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => const PricePerLiterScreen())),
               ),
               const SizedBox(height: 13),
               const _AdminActionCard(
@@ -903,8 +980,11 @@ class _ProducerTextField extends StatelessWidget {
 }
 
 class CollectorDashboard extends StatelessWidget {
-  const CollectorDashboard({super.key, required this.name});
+  const CollectorDashboard(
+      {super.key, required this.name, this.role = 'Recolector', this.date});
   final String name;
+  final String role;
+  final DateTime? date;
 
   @override
   Widget build(BuildContext context) {
@@ -912,8 +992,7 @@ class CollectorDashboard extends StatelessWidget {
     if (collectorId == null) return const LoginScreen();
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.green,
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.navy,
         leading: Builder(
           builder: (context) => IconButton(
             icon: const Icon(Icons.menu_rounded),
@@ -921,16 +1000,20 @@ class CollectorDashboard extends StatelessWidget {
             onPressed: () => Scaffold.of(context).openDrawer(),
           ),
         ),
-        title: const Text('Dashboard', style: TextStyle(fontSize: 15)),
+        title: const _LactiHeader(),
         centerTitle: true,
         actions: const [
           Padding(
               padding: EdgeInsets.only(right: 14),
-              child: Icon(Icons.notifications_rounded))
+              child: Icon(Icons.account_circle_outlined))
         ],
       ),
       body: SafeArea(
-          child: _CollectorDashboardBody(name: name, collectorId: collectorId)),
+          child: _CollectorDashboardBody(
+              name: name,
+              role: role,
+              collectorId: collectorId,
+              selectedDate: date ?? DateTime.now())),
       drawer: CollectorDrawer(name: name),
       bottomNavigationBar: const _CollectorNavigation(),
     );
@@ -939,9 +1022,14 @@ class CollectorDashboard extends StatelessWidget {
 
 class _CollectorDashboardBody extends StatelessWidget {
   const _CollectorDashboardBody(
-      {required this.name, required this.collectorId});
+      {required this.name,
+      required this.role,
+      required this.collectorId,
+      required this.selectedDate});
   final String name;
+  final String role;
   final String collectorId;
+  final DateTime selectedDate;
 
   @override
   Widget build(BuildContext context) =>
@@ -978,10 +1066,10 @@ class _CollectorDashboardBody extends StatelessWidget {
               final activeProducers = producerSnapshot.data!.docs
                   .where((document) => document.data()['active'] != false)
                   .toList();
-              final today = DateTime.now();
               final deliveries = deliverySnapshot.data!.docs.where((document) {
                 final date = document.data()['deliveryDate'];
-                return date is Timestamp && _sameLocalDay(date.toDate(), today);
+                return date is Timestamp &&
+                    _sameLocalDay(date.toDate(), selectedDate);
               }).toList();
               final deliveredProducerIds = deliveries
                   .map((document) => document.data()['producerId'])
@@ -998,13 +1086,32 @@ class _CollectorDashboardBody extends StatelessWidget {
                   0,
                   (total, document) =>
                       total + _number(document.data()['liters']));
+              final lastSevenDays = <DateTime, num>{};
+              for (var offset = 6; offset >= 0; offset--) {
+                final day = DateTime.now().subtract(Duration(days: offset));
+                lastSevenDays[DateTime(day.year, day.month, day.day)] = 0;
+              }
+              for (final document in deliverySnapshot.data!.docs) {
+                final date = document.data()['deliveryDate'];
+                if (date is Timestamp) {
+                  final value = date.toDate();
+                  final day = DateTime(value.year, value.month, value.day);
+                  if (lastSevenDays.containsKey(day)) {
+                    lastSevenDays[day] =
+                        (lastSevenDays[day] ?? 0) + _number(document.data()['liters']);
+                  }
+                }
+              }
               return _DashboardContent(
                 name: name,
+                role: role,
+                selectedDate: selectedDate,
                 producerCount: activeProducers.length,
                 deliveryCount: deliveries.length,
                 completedCount: completed,
                 missingCount: missing,
                 liters: liters,
+                lastSevenDays: lastSevenDays,
               );
             },
           );
@@ -1015,61 +1122,210 @@ class _CollectorDashboardBody extends StatelessWidget {
 class _DashboardContent extends StatelessWidget {
   const _DashboardContent(
       {required this.name,
+      required this.role,
+      required this.selectedDate,
       required this.producerCount,
       required this.deliveryCount,
       required this.completedCount,
       required this.missingCount,
-      required this.liters});
+      required this.liters,
+      required this.lastSevenDays});
   final String name;
+  final String role;
+  final DateTime selectedDate;
   final int producerCount;
   final int deliveryCount;
   final int completedCount;
   final int missingCount;
   final num liters;
+  final Map<DateTime, num> lastSevenDays;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(18, 17, 18, 8),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('¡Bienvenido, $name!',
+  Widget build(BuildContext context) => SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 17, 18, 24),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('¡Bienvenida, $name!',
               style:
                   const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
           const SizedBox(height: 3),
-          const Text('Resumen de hoy',
+          Text(role,
               style: TextStyle(color: AppColors.muted, fontSize: 12)),
-          const SizedBox(height: 16),
-          Row(children: [
-            Expanded(
-                child: _MetricCard('$producerCount', 'Productores\nactivos',
-                    Icons.groups_rounded, AppColors.green)),
-            const SizedBox(width: 10),
-            Expanded(
-                child: _MetricCard('$deliveryCount', 'Entregas hoy',
-                    Icons.assignment_rounded, AppColors.green)),
-          ]),
+          const SizedBox(height: 10),
+          InkWell(
+            onTap: () async {
+              final date = await _pickFortnightDate(context, selectedDate);
+              if (date != null && context.mounted) {
+                Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
+                    builder: (_) => CollectorDashboard(
+                        name: name, role: role, date: date)));
+              }
+            },
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+              decoration: BoxDecoration(
+                  color: const Color(0xFFF4F7F4),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFDCE4DC))),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.calendar_today_outlined,
+                    color: AppColors.green, size: 17),
+                const SizedBox(width: 8),
+                Text(_formatLongDate(selectedDate),
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(width: 5),
+                const Icon(Icons.expand_more_rounded, size: 19),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 18),
+              child: Column(children: [
+                const Icon(Icons.water_drop_rounded,
+                    color: AppColors.green, size: 28),
+                const SizedBox(height: 4),
+                Text('${_litersText(liters)} L',
+                    style: const TextStyle(
+                        fontSize: 32, fontWeight: FontWeight.w900)),
+                Center(
+                    child: Text(_sameLocalDay(selectedDate, DateTime.now())
+                        ? 'Recolectados hoy'
+                        : 'Fecha seleccionada',
+                        style: const TextStyle(color: AppColors.muted))),
+              ]),
+            ),
+          ),
           const SizedBox(height: 10),
           Row(children: [
-            Expanded(
-                child: _MetricCard(
-                    '${_litersText(liters)} L',
-                    'Litros recibidos',
-                    Icons.water_drop_rounded,
-                    AppColors.green)),
-            const SizedBox(width: 10),
-            Expanded(
-                child: _MetricCard('$missingCount', 'Faltaron hoy',
-                    Icons.person_off_rounded, const Color(0xFFD54B4B))),
+            Expanded(child: _DashboardPill('$producerCount', 'Esperados')),
+            const SizedBox(width: 8),
+            Expanded(child: _DashboardPill('$completedCount', 'Completados')),
+            const SizedBox(width: 8),
+            Expanded(child: _DashboardPill('$missingCount', 'Pendientes',
+                color: const Color(0xFFD99721))),
           ]),
-          const SizedBox(height: 14),
-          const Text('Resumen de hoy',
+          const SizedBox(height: 16),
+          const Text('Avance diario',
               style: TextStyle(fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
-          Expanded(
-              child: _DailySummary(
-                  totalProducers: producerCount,
-                  completed: completedCount,
-                  missing: missingCount,
-                  liters: liters)),
+          const SizedBox(height: 7),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: LinearProgressIndicator(
+              value: producerCount == 0 ? 0 : completedCount / producerCount,
+              minHeight: 10,
+              color: AppColors.green,
+              backgroundColor: const Color(0xFFE3E7E2),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+                '${producerCount == 0 ? 0 : ((completedCount / producerCount) * 100).round()}% completado',
+                style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+          ),
+          const SizedBox(height: 18),
+          _LastSevenDaysChart(values: lastSevenDays),
+          const SizedBox(height: 18),
+          SizedBox(
+            height: 50,
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => DailyRecordsScreen(date: selectedDate))),
+              icon: const Icon(Icons.fact_check_outlined),
+              label: const Text('Ver registros del día'),
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.green,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8))),
+            ),
+          ),
+          TextButton.icon(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => const PendingDeliveriesScreen())),
+            icon: const Icon(Icons.pending_actions_outlined),
+            label: const Text('Pendientes de días anteriores'),
+            style: TextButton.styleFrom(foregroundColor: AppColors.navy),
+          ),
+          ]),
+        ),
+      );
+}
+
+class _LastSevenDaysChart extends StatelessWidget {
+  const _LastSevenDaysChart({required this.values});
+  final Map<DateTime, num> values;
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = values.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
+    final maximum = entries.fold<num>(0, (value, entry) => entry.value > value ? entry.value : value);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 13, 14, 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Últimos 7 días', style: TextStyle(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 90,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: entries.map((entry) {
+                final height = maximum == 0 ? 4.0 : (entry.value / maximum * 54).clamp(4, 54).toDouble();
+                return Expanded(
+                  child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                    Text(entry.value == 0 ? '' : _litersText(entry.value),
+                        style: const TextStyle(fontSize: 9, color: AppColors.muted)),
+                    const SizedBox(height: 4),
+                    Container(
+                      width: 13,
+                      height: height,
+                      decoration: BoxDecoration(
+                        color: entry.value == 0 ? const Color(0xFFDDE5DF) : AppColors.green,
+                        borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text('${entry.key.day}', style: const TextStyle(fontSize: 10)),
+                  ]),
+                );
+              }).toList(),
+            ),
+          ),
+        ]),
+      ),
+    );
+}
+
+}
+
+class _DashboardPill extends StatelessWidget {
+  const _DashboardPill(this.value, this.label, {this.color = AppColors.navy});
+  final String value;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: AppColors.border),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(children: [
+          Text(value,
+              style: TextStyle(
+                  fontSize: 19, fontWeight: FontWeight.w900, color: color)),
+          const SizedBox(height: 2),
+          Text(label,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 10, color: AppColors.muted)),
         ]),
       );
 }
@@ -1092,8 +1348,19 @@ class CollectorDrawer extends StatelessWidget {
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.fromLTRB(20, 25, 20, 22),
-                color: AppColors.green,
-                child: _CollectorDrawerHeader(name: name),
+                color: AppColors.navy,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('LactiControl',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 2),
+                  const Text('Don Paguay · Ecuador',
+                      style: TextStyle(color: Color(0xD9FFFFFF), fontSize: 11)),
+                  const SizedBox(height: 18),
+                  _CollectorDrawerHeader(name: name),
+                ]),
               ),
               const SizedBox(height: 8),
               ListTile(
@@ -1117,25 +1384,26 @@ class CollectorDrawer extends StatelessWidget {
                 onTap: () {
                   Navigator.of(context).pop();
                   Navigator.of(context).push(MaterialPageRoute<void>(
-                      builder: (_) => const ProducerListScreen()));
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.history_rounded),
-                title: const Text('Historial'),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  Navigator.of(context).push(MaterialPageRoute<void>(
-                      builder: (_) => const DeliveryHistoryScreen()));
+                      builder: (_) => const ProviderHubScreen()));
                 },
               ),
               ListTile(
                 leading: const Icon(Icons.assessment_outlined),
-                title: const Text('Reportes'),
+                title: const Text('Reportes y pagos'),
                 onTap: () {
                   Navigator.of(context).pop();
                   Navigator.of(context).push(MaterialPageRoute<void>(
                       builder: (_) => const CollectorReportsScreen()));
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.settings_outlined),
+                title: const Text('Configuración'),
+                subtitle: const Text('Precio por litro'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => const SettingsScreen()));
                 },
               ),
               const Spacer(),
@@ -1160,6 +1428,165 @@ class CollectorDrawer extends StatelessWidget {
           ),
         ),
       );
+}
+
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(
+            backgroundColor: AppColors.navy,
+            title: const _LactiHeader(subtitle: 'Configuración'),
+            centerTitle: true),
+        body: ListView(padding: const EdgeInsets.all(16), children: [
+          const Text('Configuración',
+              style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 16),
+          _settingTile(context, Icons.person_outline_rounded, 'Perfil de usuario',
+              'Datos de su cuenta', null),
+          _settingTile(context, Icons.notifications_none_rounded, 'Notificaciones',
+              'Avisos y pendientes', null),
+          _settingTile(context, Icons.sell_outlined, 'Precio por litro',
+              'Definir precio vigente', () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const PricePerLiterScreen()))),
+          _settingTile(context, Icons.help_outline_rounded, 'Ayuda y soporte',
+              'Información del sistema', null),
+          _settingTile(context, Icons.article_outlined, 'Términos y condiciones',
+              'Uso de la aplicación', null),
+        ]),
+        bottomNavigationBar: const _CollectorNavigation(selectedIndex: 4),
+      );
+
+  Widget _settingTile(BuildContext context, IconData icon, String title,
+      String subtitle, VoidCallback? onTap) => Card(
+        margin: const EdgeInsets.only(bottom: 10),
+        child: ListTile(
+          leading: CircleAvatar(
+              backgroundColor: const Color(0xFFE7F3EA),
+              child: Icon(icon, color: AppColors.green)),
+          title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text(subtitle),
+          trailing: onTap == null ? null : const Icon(Icons.chevron_right_rounded),
+          onTap: onTap,
+        ),
+      );
+}
+
+class PricePerLiterScreen extends StatefulWidget {
+  const PricePerLiterScreen({super.key});
+  @override
+  State<PricePerLiterScreen> createState() => _PricePerLiterScreenState();
+}
+
+class _PricePerLiterScreenState extends State<PricePerLiterScreen> {
+  final _form = GlobalKey<FormState>();
+  final _price = TextEditingController();
+  DateTime _effectiveDate = DateTime.now();
+  bool _saving = false;
+  @override
+  void dispose() { _price.dispose(); super.dispose(); }
+
+  Future<void> _pickDate() async {
+    final result = await showDatePicker(
+        context: context,
+        initialDate: _effectiveDate,
+        firstDate: DateTime.now().subtract(const Duration(days: 1)),
+        lastDate: DateTime.now().add(const Duration(days: 365)));
+    if (result != null) setState(() => _effectiveDate = result);
+  }
+
+  Future<void> _save(num previous) async {
+    if (!(_form.currentState?.validate() ?? false)) return;
+    setState(() => _saving = true);
+    try {
+      final value = num.parse(_price.text.trim().replaceAll(',', '.'));
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      final db = FirebaseFirestore.instance;
+      final history = db.collection('price_history').doc();
+      final batch = db.batch();
+      batch.set(history, {
+        'price': value,
+        'effectiveDate': Timestamp.fromDate(_effectiveDate),
+        'createdAt': FieldValue.serverTimestamp(),
+        'createdBy': uid,
+        'previousPrice': previous,
+      });
+      batch.set(db.collection('settings').doc('milk_price'), {
+        'price': value,
+        'effectiveDate': Timestamp.fromDate(_effectiveDate),
+        'updatedAt': FieldValue.serverTimestamp(),
+        'updatedBy': uid,
+      });
+      await batch.commit();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Precio guardado correctamente.')));
+        Navigator.of(context).pop();
+      }
+    } on FirebaseException catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo guardar: ${error.message ?? error.code}')));
+    } finally { if (mounted) setState(() => _saving = false); }
+  }
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance.collection('settings').doc('milk_price').snapshots(),
+      builder: (context, snapshot) {
+        final data = snapshot.data?.data() ?? <String, dynamic>{};
+        final current = _number(data['price']) == 0 ? .44 : _number(data['price']);
+        return Scaffold(
+          appBar: AppBar(backgroundColor: AppColors.navy, title: const Text('Precio por litro'), actions: [
+            IconButton(icon: const Icon(Icons.history_rounded), tooltip: 'Historial de precios', onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PriceHistoryScreen())))
+          ]),
+          body: SingleChildScrollView(padding: const EdgeInsets.all(18), child: Form(key: _form, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Precio por litro', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 12),
+            Card(child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Precio actual:'), Text('\$${current.toStringAsFixed(2)} / L', style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900))])),
+              const Chip(label: Text('Activo'), backgroundColor: Color(0xFFDDF4E2)),
+            ]))),
+            const SizedBox(height: 18),
+            TextFormField(controller: _price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Nuevo precio por litro', prefixText: '\$ '), validator: (value) { final amount = num.tryParse((value ?? '').replaceAll(',', '.')); if (amount == null || amount <= 0) return 'Ingrese un precio mayor a \$0.00.'; return null; }),
+            const SizedBox(height: 14),
+            const Text('Fecha de vigencia', style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 7),
+            InkWell(onTap: _pickDate, child: InputDecorator(decoration: const InputDecoration(prefixIcon: Icon(Icons.calendar_today_outlined)), child: Text(_formatDate(_effectiveDate)))),
+            const SizedBox(height: 13),
+            const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.info_outline_rounded, size: 17, color: AppColors.muted), SizedBox(width: 6), Expanded(child: Text('El precio debe ser mayor a \$0.00 y puede aplicarse en periodos existentes.', style: TextStyle(fontSize: 12, color: AppColors.muted)))]),
+            const SizedBox(height: 7),
+            const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.error_outline_rounded, size: 17, color: Color(0xFFD54B4B)), SizedBox(width: 6), Expanded(child: Text('No se permiten precios negativos ni solapados.', style: TextStyle(fontSize: 12, color: AppColors.muted)))]),
+            const SizedBox(height: 30),
+            SizedBox(width: double.infinity, height: 52, child: ElevatedButton.icon(onPressed: _saving ? null : () => _save(current), icon: const Icon(Icons.save_outlined), label: Text(_saving ? 'Guardando...' : 'Guardar precio'), style: ElevatedButton.styleFrom(backgroundColor: AppColors.green, foregroundColor: Colors.white))),
+          ]))),
+          bottomNavigationBar: const _CollectorNavigation(selectedIndex: 4),
+        );
+      });
+}
+
+class PriceHistoryScreen extends StatelessWidget {
+  const PriceHistoryScreen({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(backgroundColor: AppColors.navy, title: const Text('Historial de precios')),
+    body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance.collection('price_history').orderBy('effectiveDate', descending: true).snapshots(),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        final prices = snapshot.data!.docs;
+        if (prices.isEmpty) return const Center(child: Text('Aún no hay cambios de precio.'));
+        return ListView(padding: const EdgeInsets.all(16), children: [
+          const Text('Historial de precios', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 12),
+          ...prices.asMap().entries.map((entry) { final d = entry.value.data(); final effective=d['effectiveDate']; final date=effective is Timestamp ? effective.toDate() : null; return Card(margin: const EdgeInsets.only(bottom: 10), child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('\$${_number(d['price']).toStringAsFixed(2)} / L', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)), Text(entry.key == 0 ? 'Vigente desde: ${date == null ? 'Sin fecha' : _formatDate(date)}' : 'Vigencia: ${date == null ? 'Sin fecha' : _formatDate(date)}') ])), Chip(label: Text(entry.key == 0 ? 'Actual' : 'Anterior'), backgroundColor: entry.key == 0 ? const Color(0xFFDDF4E2) : null)]))); }),
+          const SizedBox(height: 14),
+          const Card(child: Padding(padding: EdgeInsets.all(14), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.info_outline_rounded, color: AppColors.navy), SizedBox(width: 8), Expanded(child: Text('Nota: si el precio cambia a mitad de quincena, los reportes aplicarán el desglose proporcional correspondiente.'))]))),
+        ]);
+      },
+    ),
+    bottomNavigationBar: const _CollectorNavigation(selectedIndex: 4),
+  );
 }
 
 class _CollectorDrawerHeader extends StatelessWidget {
@@ -1213,6 +1640,131 @@ class _DrawerHeaderContent extends StatelessWidget {
       ]);
 }
 
+class ProviderHubScreen extends StatefulWidget {
+  const ProviderHubScreen({super.key});
+  @override
+  State<ProviderHubScreen> createState() => _ProviderHubScreenState();
+}
+
+class _ProviderHubScreenState extends State<ProviderHubScreen> {
+  final _search = TextEditingController();
+  bool _fortnight = false;
+
+  @override
+  void dispose() { _search.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return const LoginScreen();
+    return Scaffold(
+      appBar: AppBar(backgroundColor: AppColors.navy, title: const _LactiHeader(subtitle: 'Proveedores'), centerTitle: true, actions: [IconButton(icon: const Icon(Icons.person_add_alt_1_rounded), tooltip: 'Agregar proveedor', onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const QuickAddProviderScreen())))]),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('producers').where('collectorId', isEqualTo: uid).snapshots(),
+        builder: (context, producerSnapshot) {
+          if (!producerSnapshot.hasData) return const Center(child: CircularProgressIndicator());
+          return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: FirebaseFirestore.instance.collection('deliveries').where('collectorId', isEqualTo: uid).snapshots(),
+            builder: (context, deliverySnapshot) {
+              if (!deliverySnapshot.hasData) return const Center(child: CircularProgressIndicator());
+              final now = DateTime.now(); final start = _fortnightStart(now); final end = _fortnightEnd(now);
+              final query = _search.text.toLowerCase();
+              final producers = producerSnapshot.data!.docs.where((p) => p.data()['active'] != false && ('${_text(p.data(),'displayName','')} ${_text(p.data(),'code','')}'.toLowerCase().contains(query))).toList();
+              num litersFor(String id) => deliverySnapshot.data!.docs.where((d) { final day=d.data()['deliveryDate']; return d.data()['producerId']==id && day is Timestamp && (_fortnight ? !day.toDate().isBefore(start)&&!day.toDate().isAfter(end) : _sameLocalDay(day.toDate(),now)); }).fold<num>(0,(sum,d)=>sum+_number(d.data()['liters']));
+              return Column(children: [
+                Padding(padding: const EdgeInsets.fromLTRB(16,16,16,8), child: TextField(controller:_search,onChanged:(_)=>setState((){}),decoration:const InputDecoration(prefixIcon:Icon(Icons.search_rounded),hintText:'Buscar por nombre o código...'))),
+                Padding(padding:const EdgeInsets.symmetric(horizontal:16), child: SegmentedButton<bool>(segments:const [ButtonSegment(value:false,label:Text('Día')),ButtonSegment(value:true,label:Text('Quincena'))],selected:{_fortnight},onSelectionChanged:(v)=>setState(()=>_fortnight=v.first))),
+                const SizedBox(height:10),
+                Expanded(child: ListView.separated(padding:const EdgeInsets.all(16),itemCount:producers.length,separatorBuilder:(_,__)=>const SizedBox(height:9),itemBuilder:(context,i){final p=producers[i];final liters=litersFor(p.id);return Card(child:ListTile(title:Text(_text(p.data(),'displayName','Sin nombre'),style:const TextStyle(fontWeight:FontWeight.w800)),subtitle:Text('Código: ${_text(p.data(),'code',p.id)}'),trailing:Text('${_litersText(liters)} L',style:const TextStyle(fontSize:18,fontWeight:FontWeight.w900)),onTap:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>ProviderFullDetail(producer:p)))));}),),
+              ]);
+            });
+        }),
+      drawer: const CollectorDrawer(), bottomNavigationBar: const _CollectorNavigation(selectedIndex:2));
+  }
+}
+
+class ProviderFullDetail extends StatefulWidget {
+  const ProviderFullDetail({super.key,required this.producer});
+  final DocumentSnapshot<Map<String,dynamic>> producer;
+  @override State<ProviderFullDetail> createState()=>_ProviderFullDetailState();
+}
+class _ProviderFullDetailState extends State<ProviderFullDetail>{
+  bool fortnight=true;
+  @override
+  Widget build(BuildContext context) {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final data = widget.producer.data() ?? {};
+    final now = DateTime.now();
+    final start = _fortnightStart(now);
+    final end = _fortnightEnd(now);
+    return Scaffold(
+      appBar: AppBar(backgroundColor: AppColors.navy, title: const Text('Detalle de proveedor'), actions: [IconButton(icon: const Icon(Icons.edit_rounded), tooltip: 'Editar proveedor', onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProviderEditScreen(producer: widget.producer))))]),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('price_history').snapshots(),
+        builder: (context, priceSnapshot) {
+          if (!priceSnapshot.hasData) return const Center(child: CircularProgressIndicator());
+          final prices = priceSnapshot.data!.docs.map((item) => item.data()).toList();
+          return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: FirebaseFirestore.instance.collection('deliveries').where('collectorId', isEqualTo: uid).snapshots(),
+            builder: (context, deliverySnapshot) {
+              if (!deliverySnapshot.hasData) return const Center(child: CircularProgressIndicator());
+              final rows = deliverySnapshot.data!.docs.where((d) { final x=d.data()['deliveryDate']; return d.data()['producerId']==widget.producer.id && x is Timestamp && (fortnight ? !x.toDate().isBefore(start) && !x.toDate().isAfter(end) : _sameLocalDay(x.toDate(), now)); }).toList()..sort((a,b)=>(b.data()['deliveryDate'] as Timestamp).compareTo(a.data()['deliveryDate'] as Timestamp));
+              final liters = rows.fold<num>(0, (total, d) => total + _number(d.data()['liters']));
+              final payment = rows.fold<num>(0, (total, d) { final values=d.data(); return total + _number(values['liters']) * _deliveryPrice(values, prices); });
+              return ListView(padding: const EdgeInsets.all(16), children: [
+                Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(_text(data,'displayName','Sin nombre'),style:const TextStyle(fontSize:23,fontWeight:FontWeight.w900)), Text(_text(data,'code',widget.producer.id))])), Chip(label: Text(data['active'] != false ? 'Activo' : 'Inactivo'), backgroundColor: data['active'] != false ? const Color(0xFFDDF4E2) : const Color(0xFFFFE2DE))]),
+                const SizedBox(height: 12),
+                SegmentedButton<bool>(segments: const [ButtonSegment(value:false,label:Text('Día')),ButtonSegment(value:true,label:Text('Quincena'))], selected: {fortnight}, onSelectionChanged: (v) => setState(() => fortnight=v.first)),
+                const SizedBox(height: 12),
+                Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(children: [Text(fortnight ? 'Litros acumulados' : 'Litros de hoy'), Text('${_litersText(liters)} L',style:const TextStyle(fontSize:29,fontWeight:FontWeight.w900)), Text('Pago estimado: \$${payment.toStringAsFixed(2)}',style:const TextStyle(fontSize:18,color:AppColors.green,fontWeight:FontWeight.w800))]))),
+                const SizedBox(height:14), const Text('Historial diario',style:TextStyle(fontSize:18,fontWeight:FontWeight.w900)),
+                ...rows.map((d) { final x=d.data(); return Card(child:ListTile(title:Text(_formatDate((x['deliveryDate'] as Timestamp).toDate())), subtitle:Text('${_litersText(_number(x['liters']))} L · \$${_deliveryPrice(x, prices).toStringAsFixed(2)}/L'), trailing:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(icon:const Icon(Icons.edit_rounded),tooltip:'Corregir entrega',onPressed:()=>_showEditDeliverySheet(context,widget.producer,d,(x['deliveryDate'] as Timestamp).toDate())),const Icon(Icons.check_circle,color:AppColors.green)]))); }),
+                const SizedBox(height:12), Text('Teléfono: ${_text(data,'phone','No registrado')}'), Text('Comunidad: ${_text(data,'community','No registrada')}'), Text('Ingreso: ${_date(data['registeredAt'])}')
+              ]);
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+class ProviderHubDetail extends StatelessWidget {
+  const ProviderHubDetail({super.key,required this.producer,required this.fortnight});
+  final DocumentSnapshot<Map<String,dynamic>> producer; final bool fortnight;
+  @override Widget build(BuildContext context) { final uid=FirebaseAuth.instance.currentUser?.uid; final data=producer.data()??{}; final now=DateTime.now(); final start=_fortnightStart(now); final end=_fortnightEnd(now); return Scaffold(appBar:AppBar(backgroundColor:AppColors.navy,title:const Text('Detalle de proveedor')),body:StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:FirebaseFirestore.instance.collection('deliveries').where('collectorId',isEqualTo:uid).snapshots(),builder:(context,s){if(!s.hasData)return const Center(child:CircularProgressIndicator());final rows=s.data!.docs.where((d){final day=d.data()['deliveryDate'];if(d.data()['producerId']!=producer.id||day is! Timestamp)return false;final value=day.toDate();return fortnight?!value.isBefore(start)&&!value.isAfter(end):_sameLocalDay(value,now);}).toList()..sort((a,b)=>(b.data()['deliveryDate'] as Timestamp).compareTo(a.data()['deliveryDate'] as Timestamp));final liters=rows.fold<num>(0,(v,d)=>v+_number(d.data()['liters']));return ListView(padding:const EdgeInsets.all(16),children:[Text(_text(data,'displayName','Sin nombre'),style:const TextStyle(fontSize:24,fontWeight:FontWeight.w900)),Text(_text(data,'code',producer.id)),const SizedBox(height:14),Card(child:Padding(padding:const EdgeInsets.all(18),child:Column(children:[Text('Litros ${fortnight?'acumulados':'de hoy'}'),Text('${_litersText(liters)} L',style:const TextStyle(fontSize:28,fontWeight:FontWeight.w900)),const SizedBox(height:8),Text('Pago estimado: \$${(liters*0.44).toStringAsFixed(2)}',style:const TextStyle(fontSize:18,fontWeight:FontWeight.w800,color:AppColors.green))]))),const SizedBox(height:16),const Text('Historial diario',style:TextStyle(fontSize:17,fontWeight:FontWeight.w800)),...rows.map((d){final x=d.data();return Card(child:ListTile(title:Text(_formatDate((x['deliveryDate'] as Timestamp).toDate())),trailing:Text('${_litersText(_number(x['liters']))} L')));})]);}));}
+}
+
+class QuickAddProviderScreen extends StatefulWidget {
+  const QuickAddProviderScreen({super.key});
+  @override State<QuickAddProviderScreen> createState() => _QuickAddProviderScreenState();
+}
+class _QuickAddProviderScreenState extends State<QuickAddProviderScreen> {
+  final _form=GlobalKey<FormState>(); final _name=TextEditingController(); final _phone=TextEditingController(); final _community=TextEditingController(); final _code='PR-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}'; bool _saving=false;
+  @override void dispose(){_name.dispose();_phone.dispose();_community.dispose();super.dispose();}
+  Future<void> _save() async {if(!(_form.currentState?.validate()??false))return;final uid=FirebaseAuth.instance.currentUser?.uid;if(uid==null)return;setState(()=>_saving=true);try{final profile=await FirebaseFirestore.instance.collection('users').doc(uid).get();await FirebaseFirestore.instance.collection('producers').add({'displayName':_name.text.trim(),'code':_code,'phone':_phone.text.trim(),'community':_community.text.trim(),'collectorId':uid,'collectorName':_text(profile.data()??{},'displayName','Recolector'),'routeName':_text(profile.data()??{},'routeName','Sin asignar'),'active':true,'registeredAt':FieldValue.serverTimestamp(),'monthlyLiters':0,'monthlyDeliveries':0});if(mounted)Navigator.of(context).pop();}finally{if(mounted)setState(()=>_saving=false);}}
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(backgroundColor:AppColors.navy,title:const Text('Agregar proveedor')),body:SingleChildScrollView(padding:const EdgeInsets.all(20),child:Form(key:_form,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Datos del proveedor',style:TextStyle(fontSize:22,fontWeight:FontWeight.w900)),const SizedBox(height:8),const Text('Quedará asignado automáticamente a usted.'),const SizedBox(height:20),TextFormField(controller:_name,textCapitalization:TextCapitalization.words,decoration:const InputDecoration(labelText:'Nombre *',hintText:'Nombre completo'),validator:(v)=>v==null||v.trim().isEmpty?'Ingrese el nombre.':null),const SizedBox(height:14),TextFormField(initialValue:_code,enabled:false,decoration:const InputDecoration(labelText:'Código (automático)')),const SizedBox(height:14),TextFormField(controller:_phone,keyboardType:TextInputType.phone,decoration:const InputDecoration(labelText:'Teléfono (opcional)',hintText:'Ej. 099123456')),const SizedBox(height:14),TextFormField(controller:_community,textCapitalization:TextCapitalization.words,decoration:const InputDecoration(labelText:'Comunidad (opcional)')),const SizedBox(height:14),TextFormField(initialValue:_formatDate(DateTime.now()),enabled:false,decoration:const InputDecoration(labelText:'Fecha de ingreso')),const SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Activo'),subtitle:const Text('Se podrá registrar su recolección.'),value:true,onChanged:null),const SizedBox(height:16),SizedBox(width:double.infinity,height:52,child:ElevatedButton.icon(onPressed:_saving?null:_save,icon:const Icon(Icons.save_outlined),label:Text(_saving?'Guardando...':'Guardar proveedor'),style:ElevatedButton.styleFrom(backgroundColor:AppColors.green,foregroundColor:Colors.white)))]))));
+}
+
+class ProviderEditScreen extends StatefulWidget {
+  const ProviderEditScreen({super.key, required this.producer});
+  final DocumentSnapshot<Map<String, dynamic>> producer;
+  @override State<ProviderEditScreen> createState() => _ProviderEditScreenState();
+}
+
+class _ProviderEditScreenState extends State<ProviderEditScreen> {
+  final _form = GlobalKey<FormState>();
+  late final TextEditingController _name;
+  late final TextEditingController _phone;
+  late final TextEditingController _community;
+  late bool _active;
+  bool _saving = false;
+  @override void initState() { super.initState(); final d=widget.producer.data()??{}; _name=TextEditingController(text:_text(d,'displayName','')); _phone=TextEditingController(text:_text(d,'phone','')); _community=TextEditingController(text:_text(d,'community','')); _active=d['active']!=false; }
+  @override void dispose(){_name.dispose();_phone.dispose();_community.dispose();super.dispose();}
+  Future<void> _save() async { if(!(_form.currentState?.validate()??false)) return; setState(()=>_saving=true); try { await widget.producer.reference.update({'displayName':_name.text.trim(),'phone':_phone.text.trim(),'community':_community.text.trim(),'active':_active,'updatedAt':FieldValue.serverTimestamp()}); if(mounted) Navigator.of(context).pop(); } finally {if(mounted)setState(()=>_saving=false);} }
+  @override Widget build(BuildContext context) { final d=widget.producer.data()??{}; return Scaffold(appBar:AppBar(backgroundColor:AppColors.navy,title:const Text('Editar proveedor')),body:SingleChildScrollView(padding:const EdgeInsets.all(20),child:Form(key:_form,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Datos administrativos',style:TextStyle(fontWeight:FontWeight.w900,fontSize:22)),const SizedBox(height:20),TextFormField(controller:_name,textCapitalization:TextCapitalization.words,decoration:const InputDecoration(labelText:'Nombre *'),validator:(v)=>v==null||v.trim().isEmpty?'Ingrese el nombre.':null),const SizedBox(height:14),TextFormField(initialValue:_text(d,'code',widget.producer.id),enabled:false,decoration:const InputDecoration(labelText:'Código (automático)')),const SizedBox(height:14),TextFormField(controller:_phone,keyboardType:TextInputType.phone,decoration:const InputDecoration(labelText:'Teléfono (opcional)')),const SizedBox(height:14),TextFormField(controller:_community,textCapitalization:TextCapitalization.words,decoration:const InputDecoration(labelText:'Comunidad (opcional)')),const SizedBox(height:14),TextFormField(initialValue:_date(d['registeredAt']),enabled:false,decoration:const InputDecoration(labelText:'Fecha de ingreso')),SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Activo / Inactivo'),subtitle:Text(_active?'Puede recibir registros de recolección.':'No aparecerá para nuevos registros.'),value:_active,activeColor:AppColors.green,onChanged:(v)=>setState(()=>_active=v)),const SizedBox(height:18),SizedBox(width:double.infinity,height:52,child:ElevatedButton.icon(onPressed:_saving?null:_save,icon:const Icon(Icons.save_outlined),label:Text(_saving?'Guardando...':'Guardar cambios'),style:ElevatedButton.styleFrom(backgroundColor:AppColors.green,foregroundColor:Colors.white))) ])))); }
+}
+
 class ProducerListScreen extends StatelessWidget {
   const ProducerListScreen({super.key});
 
@@ -1228,9 +1780,9 @@ class ProducerListScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.green,
+        backgroundColor: AppColors.navy,
         foregroundColor: Colors.white,
-        title: const Text('Productores', style: TextStyle(fontSize: 16)),
+        title: const _LactiHeader(subtitle: 'Proveedores'),
         centerTitle: true,
       ),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -1305,7 +1857,7 @@ class ProducerListScreen extends StatelessWidget {
         },
       ),
       drawer: const CollectorDrawer(),
-      bottomNavigationBar: const _CollectorNavigation(),
+      bottomNavigationBar: const _CollectorNavigation(selectedIndex: 2),
     );
   }
 }
@@ -1329,8 +1881,8 @@ class _DeliveryHistoryScreenState extends State<DeliveryHistoryScreen> {
   void initState() {
     super.initState();
     final now = DateTime.now();
-    _from = DateTime(now.year, now.month, 1);
-    _to = now;
+    _from = _fortnightStart(now);
+    _to = _fortnightEnd(now);
     _appliedFrom = _from;
     _appliedTo = _to;
   }
@@ -1575,6 +2127,65 @@ class _HistoryDeliveryRow extends StatelessWidget {
 String _formatDate(DateTime date) =>
     '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
 
+String _formatLongDate(DateTime date) {
+  const months = [
+    'enero',
+    'febrero',
+    'marzo',
+    'abril',
+    'mayo',
+    'junio',
+    'julio',
+    'agosto',
+    'septiembre',
+    'octubre',
+    'noviembre',
+    'diciembre'
+  ];
+  return '${date.day.toString().padLeft(2, '0')} de ${months[date.month - 1]} de ${date.year}';
+}
+
+DateTime _fortnightStart(DateTime date) =>
+    DateTime(date.year, date.month, date.day <= 15 ? 1 : 16);
+
+DateTime _fortnightEnd(DateTime date) => date.day <= 15
+    ? DateTime(date.year, date.month, 15)
+    : DateTime(date.year, date.month + 1, 0);
+
+Future<DateTime?> _pickFortnightDate(
+    BuildContext context, DateTime initialDate) async {
+  final now = DateTime.now();
+  final first = _fortnightStart(now);
+  final end = _fortnightEnd(now);
+  final last = end.isAfter(now) ? DateTime(now.year, now.month, now.day) : end;
+  var selected = initialDate.isBefore(first) || initialDate.isAfter(last)
+      ? last
+      : initialDate;
+  return showDialog<DateTime>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Seleccionar fecha'),
+      contentPadding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      content: SizedBox(
+        width: 330,
+        child: StatefulBuilder(builder: (context, setDialogState) => CalendarDatePicker(
+          initialDate: selected,
+          firstDate: first,
+          lastDate: last,
+          onDateChanged: (value) => setDialogState(() => selected = value),
+        )),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.of(dialogContext).pop(selected), child: const Text('Confirmar')),
+      ],
+    ),
+  );
+}
+
+String _deliveryKey(String collectorId, String producerId, DateTime date) =>
+    '${collectorId}_${producerId}_${date.year}${date.month.toString().padLeft(2, '0')}${date.day.toString().padLeft(2, '0')}';
+
 class CollectorReportsScreen extends StatefulWidget {
   const CollectorReportsScreen({super.key});
 
@@ -1593,8 +2204,8 @@ class _CollectorReportsScreenState extends State<CollectorReportsScreen> {
   void initState() {
     super.initState();
     final now = DateTime.now();
-    _from = DateTime(now.year, now.month, 1);
-    _to = now;
+    _from = _fortnightStart(now);
+    _to = _fortnightEnd(now);
     _appliedFrom = _from;
     _appliedTo = _to;
   }
@@ -1625,14 +2236,14 @@ class _CollectorReportsScreenState extends State<CollectorReportsScreen> {
     if (collectorId == null) return const LoginScreen();
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.green,
+        backgroundColor: AppColors.navy,
         foregroundColor: Colors.white,
         leading: Builder(
           builder: (context) => IconButton(
               icon: const Icon(Icons.menu_rounded),
               onPressed: () => Scaffold.of(context).openDrawer()),
         ),
-        title: const Text('Reportes', style: TextStyle(fontSize: 16)),
+        title: const _LactiHeader(subtitle: 'Reportes y pagos'),
         centerTitle: true,
         actions: const [
           Padding(
@@ -1642,6 +2253,15 @@ class _CollectorReportsScreenState extends State<CollectorReportsScreen> {
       ),
       drawer: const CollectorDrawer(),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('price_history').snapshots(),
+        builder: (context, priceSnapshot) {
+          if (!priceSnapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final priceHistory = priceSnapshot.data!.docs
+              .map((document) => document.data())
+              .toList();
+          return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance
             .collection('producers')
             .where('collectorId', isEqualTo: collectorId)
@@ -1676,6 +2296,20 @@ class _CollectorReportsScreenState extends State<CollectorReportsScreen> {
                   0,
                   (total, document) =>
                       total + _number(document.data()['liters']));
+              final deliveryPayments = <String, num>{};
+              for (final delivery in deliveries) {
+                final values = delivery.data();
+                final date = (values['deliveryDate'] as Timestamp).toDate();
+                deliveryPayments[delivery.id] = _number(values['liters']) *
+                    _deliveryPrice(values, priceHistory);
+              }
+              final totalPayment = deliveryPayments.values
+                  .fold<num>(0, (sum, value) => sum + value);
+              final appliedPrices = deliveries.map((delivery) =>
+                  _deliveryPrice(delivery.data(), priceHistory)).toSet();
+              final priceLabel = appliedPrices.length == 1
+                  ? '\$${appliedPrices.first.toStringAsFixed(2)}'
+                  : 'Según fecha';
               final dailyLiters = <DateTime, num>{};
               for (final delivery in deliveries) {
                 final date =
@@ -1690,7 +2324,7 @@ class _CollectorReportsScreenState extends State<CollectorReportsScreen> {
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Tipo de reporte',
+                      const Text('Período de pago',
                           style: TextStyle(
                               fontSize: 12, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 7),
@@ -1707,10 +2341,7 @@ class _CollectorReportsScreenState extends State<CollectorReportsScreen> {
                         items: const [
                           DropdownMenuItem(
                               value: 'Producción por fecha',
-                              child: Text('Producción por fecha')),
-                          DropdownMenuItem(
-                              value: 'Producción por productor',
-                              child: Text('Producción por productor')),
+                              child: Text('Quincena actual')),
                         ],
                         onChanged: (value) =>
                             setState(() => _reportType = value ?? _reportType),
@@ -1739,7 +2370,7 @@ class _CollectorReportsScreenState extends State<CollectorReportsScreen> {
                         child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('Resumen del período',
+                              const Text('Resumen de la quincena',
                                   style: TextStyle(
                                       fontSize: 17,
                                       fontWeight: FontWeight.w800)),
@@ -1752,6 +2383,11 @@ class _CollectorReportsScreenState extends State<CollectorReportsScreen> {
                                   'Litros totales', '${_litersText(liters)} L'),
                               _ReportLine('Promedio diario',
                                   '${_litersText(liters / days)} L'),
+                              const Divider(),
+                              _ReportLine('Precio por litro',
+                                  priceLabel),
+                              _ReportLine('Total a pagar',
+                                  '\$${totalPayment.toStringAsFixed(2)}'),
                             ]),
                       ),
                       const SizedBox(height: 26),
@@ -1776,15 +2412,479 @@ class _CollectorReportsScreenState extends State<CollectorReportsScreen> {
                                   borderRadius: BorderRadius.circular(7))),
                         ),
                       ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        height: 54,
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                  builder: (_) => PaymentsAndReceiptsScreen(
+                                      from: _appliedFrom,
+                                      to: _appliedTo,
+                                      collectorId: collectorId,
+                                      producers: producerSnapshot.data!.docs
+                                          .map((producer) => <String, dynamic>{
+                                                ...producer.data(),
+                                                'id': producer.id,
+                                              })
+                                          .toList(),
+                                      deliveries: deliveries
+                                          .map((delivery) {
+                                            final values = Map<String, dynamic>.from(
+                                                delivery.data());
+                                            values['_payment'] =
+                                                deliveryPayments[delivery.id];
+                                            values['_appliedPrice'] =
+                                                _deliveryPrice(values, priceHistory);
+                                            return values;
+                                          })
+                                          .toList(),
+                                      pricePerLiter: appliedPrices.isEmpty
+                                          ? 0.44
+                                          : appliedPrices.first.toDouble()))),
+                          icon: const Icon(Icons.picture_as_pdf_outlined),
+                          label: const Text('Ver pagos y comprobantes'),
+                          style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.green,
+                              side: const BorderSide(color: AppColors.green),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(7))),
+                        ),
+                      ),
                     ]),
               );
             },
+          );
+        },
           );
         },
       ),
       bottomNavigationBar: const _CollectorNavigation(selectedIndex: 3),
     );
   }
+}
+
+class PaymentsAndReceiptsScreen extends StatefulWidget {
+  const PaymentsAndReceiptsScreen({super.key, required this.from, required this.to, required this.collectorId, required this.producers, required this.deliveries, required this.pricePerLiter});
+  final DateTime from;
+  final DateTime to;
+  final String collectorId;
+  final List<Map<String, dynamic>> producers;
+  final List<Map<String, dynamic>> deliveries;
+  final double pricePerLiter;
+  @override State<PaymentsAndReceiptsScreen> createState() => _PaymentsAndReceiptsScreenState();
+}
+
+class _PaymentsAndReceiptsScreenState extends State<PaymentsAndReceiptsScreen> with SingleTickerProviderStateMixin {
+  late final TabController _tabs;
+  final _search = TextEditingController();
+  @override void initState() { super.initState(); _tabs = TabController(length: 4, vsync: this); }
+  @override void dispose() { _tabs.dispose(); _search.dispose(); super.dispose(); }
+  String get _periodKey => '${widget.collectorId}_${widget.from.year}${widget.from.month.toString().padLeft(2,'0')}${widget.from.day.toString().padLeft(2,'0')}';
+
+  @override Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      backgroundColor: AppColors.navy,
+      title: const Text('Reportes'),
+      bottom: TabBar(
+        controller: _tabs,
+        isScrollable: true,
+        labelColor: Colors.white,
+        unselectedLabelColor: const Color(0xCCFFFFFF),
+        indicatorColor: const Color(0xFF7FD1A5),
+        indicatorWeight: 3,
+        tabs: const [
+          Tab(text: 'Resumen'),
+          Tab(text: 'Pagos'),
+          Tab(text: 'Cierre'),
+          Tab(text: 'Comprobantes'),
+        ],
+      ),
+    ),
+    body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance.collection('payment_adjustments').where('collectorId', isEqualTo: widget.collectorId).snapshots(),
+      builder: (context, snapshot) {
+        final adjustments = <String, Map<String, dynamic>>{};
+        if (snapshot.hasData) for (final doc in snapshot.data!.docs) { final data=doc.data(); if (data['periodKey']==_periodKey) adjustments[_text(data,'producerId','')]=data; }
+        final settlements = _settlements(widget.producers, widget.deliveries, adjustments);
+        return TabBarView(controller: _tabs, children: [
+          _MatrixReport(from: widget.from, to: widget.to, producers: widget.producers, deliveries: widget.deliveries),
+          _PaymentsTab(search: _search, settlements: settlements, onChanged: () => setState(() {}), onEdit: (item) => _editDiscount(context, item)),
+          _CloseFortnightTab(periodKey: _periodKey, collectorId: widget.collectorId, from: widget.from, to: widget.to, settlements: settlements, producers: widget.producers, deliveries: widget.deliveries),
+          _ReceiptsTab(from: widget.from, to: widget.to, settlements: settlements),
+        ]);
+      },
+    ),
+    bottomNavigationBar: const _CollectorNavigation(selectedIndex: 3),
+  );
+
+  Future<void> _editDiscount(BuildContext context, _Settlement item) async {
+    final amount = TextEditingController(text: item.discount.toStringAsFixed(2));
+    final concept = TextEditingController(text: item.concept);
+    final form = GlobalKey<FormState>();
+    await showModalBottomSheet<void>(context: context, isScrollControlled: true, builder: (sheetContext) => Padding(padding: EdgeInsets.fromLTRB(20,20,20,MediaQuery.viewInsetsOf(sheetContext).bottom+20), child: Form(key: form, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Editar descuento', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900)), const SizedBox(height: 16),
+      Text('${item.name} · Subtotal: \$${item.subtotal.toStringAsFixed(2)}'), const SizedBox(height: 12),
+      TextFormField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal:true), decoration: const InputDecoration(labelText:'Valor del descuento', prefixText:'\$ '), validator: (value) { final number=num.tryParse((value??'').replaceAll(',','.')); if(number==null||number<0||number>item.subtotal)return 'Debe estar entre \$0.00 y \$${item.subtotal.toStringAsFixed(2)}.'; return null; }),
+      const SizedBox(height: 12), TextFormField(controller: concept, decoration: const InputDecoration(labelText:'Concepto', hintText:'Adelanto, Queso / Llevó queso, transporte u otro')), const SizedBox(height: 18),
+      Row(children:[Expanded(child:OutlinedButton(onPressed:()=>Navigator.of(sheetContext).pop(), child:const Text('Cancelar'))), const SizedBox(width:10), Expanded(child:ElevatedButton(onPressed: () async { if(!(form.currentState?.validate()??false))return; await FirebaseFirestore.instance.collection('payment_adjustments').doc('${_periodKey}_${item.id}').set({'collectorId':widget.collectorId,'periodKey':_periodKey,'producerId':item.id,'amount':num.parse(amount.text.replaceAll(',','.')),'concept':concept.text.trim().isEmpty?'Descuento':concept.text.trim(),'updatedAt':FieldValue.serverTimestamp()}); if(sheetContext.mounted)Navigator.of(sheetContext).pop(); }, style:ElevatedButton.styleFrom(backgroundColor:AppColors.green,foregroundColor:Colors.white), child:const Text('Guardar')))])
+    ]))));
+    amount.dispose(); concept.dispose();
+  }
+}
+
+/* Versión inicial reemplazada por componentes formateados a continuación.
+class _MatrixReport extends StatelessWidget {
+  const _MatrixReport({required this.from, required this.to, required this.producers, required this.deliveries});
+  final DateTime from; final DateTime to; final List<Map<String,dynamic>> producers; final List<Map<String,dynamic>> deliveries;
+  @override Widget build(BuildContext context) { final days=List<DateTime>.generate(to.difference(from).inDays+1,(i)=>DateTime(from.year,from.month,from.day+i)); final byKey=<String,Map<String,dynamic>>{}; for(final d in deliveries){final raw=d['deliveryDate'];if(raw is Timestamp)byKey['${d['producerId']}_${_formatDate(raw.toDate())}']=d;} final active=producers.where((p)=>p['active']!=false).toList(); return SingleChildScrollView(padding:const EdgeInsets.all(16), child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('Resumen: ${_formatDate(from)} - ${_formatDate(to)}',style:const TextStyle(fontWeight:FontWeight.w900,fontSize:18)),const SizedBox(height:12),SingleChildScrollView(scrollDirection:Axis.horizontal,child:Table(border:TableBorder.all(color:AppColors.border),defaultColumnWidth:const FixedColumnWidth(72),children:[TableRow(decoration:const BoxDecoration(color:Color(0xFFEAF1F3)),children:[const SizedBox(width:128,child:Padding(padding:EdgeInsets.all(8),child:Text('Proveedor',style:TextStyle(fontWeight:FontWeight.w800))),...days.map((d)=>Padding(padding:const EdgeInsets.all(8),child:Text('${d.day}',textAlign:TextAlign.center,style:const TextStyle(fontWeight:FontWeight.w800))),),const Padding(padding:EdgeInsets.all(8),child:Text('Total',style:TextStyle(fontWeight:FontWeight.w800)))]),...active.map((p){final id=_text(p,'id',_text(p,'code','')); final producerId=p['id'] is String?p['id']:''; num total=0; final row=<Widget>[SizedBox(width:128,child:Padding(padding:const EdgeInsets.all(8),child:Text(_text(p,'displayName','Sin nombre')))]; for(final day in days){final delivery=byKey['${producerId}_${_formatDate(day)}']; final value=delivery==null?null:_number(delivery['liters']); if(value!=null)total+=value; row.add(Padding(padding:const EdgeInsets.all(8),child:Text(value==null?'—':_litersText(value),textAlign:TextAlign.center)));} row.add(Padding(padding:const EdgeInsets.all(8),child:Text(_litersText(total),textAlign:TextAlign.center,style:const TextStyle(fontWeight:FontWeight.w800)))); return TableRow(children:row);}),TableRow(decoration:const BoxDecoration(color:Color(0xFFEAF6ED)),children:[const Padding(padding:EdgeInsets.all(8),child:Text('Total diario',style:TextStyle(fontWeight:FontWeight.w900)),),...days.map((day){final total=active.fold<num>(0,(sum,p){final pid=p['id'];final item=byKey['${pid}_${_formatDate(day)}'];return sum+(item==null?0:_number(item['liters']));});return Padding(padding:const EdgeInsets.all(8),child:Text(_litersText(total),textAlign:TextAlign.center,style:const TextStyle(fontWeight:FontWeight.w900)));}),Padding(padding:const EdgeInsets.all(8),child:Text(_litersText(deliveries.fold<num>(0,(sum,d)=>sum+_number(d['liters']))),textAlign:TextAlign.center,style:const TextStyle(fontWeight:FontWeight.w900)))])])),const SizedBox(height:14),const Text('— = pendiente o sin registro. 0.00 = entrega confirmada sin litros.',style:TextStyle(fontSize:12,color:AppColors.muted))])); }
+}
+
+class _PaymentsTab extends StatelessWidget { const _PaymentsTab({required this.search,required this.settlements,required this.onChanged,required this.onEdit}); final TextEditingController search; final List<_Settlement> settlements; final VoidCallback onChanged; final ValueChanged<_Settlement> onEdit; @override Widget build(BuildContext context){final items=settlements.where((s)=>'${s.name} ${s.code}'.toLowerCase().contains(search.text.toLowerCase())).toList();return Column(children:[Padding(padding:const EdgeInsets.all(16),child:TextField(controller:search,onChanged:(_)=>onChanged(),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Buscar productor o código...'))),Expanded(child:ListView.separated(padding:const EdgeInsets.fromLTRB(16,0,16,16),itemCount:items.length,separatorBuilder:(_,__)=>const SizedBox(height:8),itemBuilder:(context,i){final s=items[i];return Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[Expanded(child:Text(s.name,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:16))),Text('\$${s.net.toStringAsFixed(2)}',style:const TextStyle(fontWeight:FontWeight.w900,color:AppColors.green,fontSize:17))]),Text('${_litersText(s.liters)} L · Subtotal: \$${s.subtotal.toStringAsFixed(2)}'),const SizedBox(height:4),Text('Descuento: \$${s.discount.toStringAsFixed(2)}${s.concept.isEmpty?'':' · ${s.concept}'}'),Align(alignment:Alignment.centerRight,child:TextButton(onPressed:()=>onEdit(s),child:const Text('Editar desc.')))]));}))]);}}
+
+class _CloseFortnightTab extends StatelessWidget { const _CloseFortnightTab({required this.periodKey,required this.collectorId,required this.from,required this.to,required this.settlements,required this.producers,required this.deliveries}); final String periodKey; final String collectorId; final DateTime from; final DateTime to; final List<_Settlement> settlements; final List<Map<String,dynamic>> producers; final List<Map<String,dynamic>> deliveries; @override Widget build(BuildContext context)=>StreamBuilder<DocumentSnapshot<Map<String,dynamic>>>(stream:FirebaseFirestore.instance.collection('fortnight_closures').doc(periodKey).snapshots(),builder:(context,snapshot){final state=snapshot.data?.data()?['status'] as String? ?? 'En curso'; final now=DateTime.now();final isEnded=!to.isAfter(DateTime(now.year,now.month,now.day)); final pending=producers.where((p)=>p['active']!=false).length>settlements.length;return Padding(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[_StatusLine('En curso',state=='En curso'),_StatusLine('En revisión',state=='En revisión'),_StatusLine('Cerrada',state=='Cerrada'),const SizedBox(height:22),OutlinedButton.icon(onPressed:()=>ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(pending?'Hay proveedores sin liquidación. Revise la matriz.':'No hay pendientes de liquidación.'))),icon:const Icon(Icons.fact_check_outlined),label:const Text('Revisar pendientes')),const SizedBox(height:10),ElevatedButton.icon(onPressed:state=='Cerrada'||!isEnded||pending?null:() async {await FirebaseFirestore.instance.collection('fortnight_closures').doc(periodKey).set({'collectorId':collectorId,'from':Timestamp.fromDate(from),'to':Timestamp.fromDate(to),'status':'Cerrada','closedAt':FieldValue.serverTimestamp()});},style:ElevatedButton.styleFrom(backgroundColor:AppColors.green,foregroundColor:Colors.white),icon:const Icon(Icons.lock_outline),label:const Text('Cerrar quincena')),const SizedBox(height:16),Text(!isEnded?'La quincena solo puede cerrarse al terminar el período.':pending?'Existen proveedores sin liquidación.':'Al cerrar se bloquea el período; una reapertura debe quedar registrada.',style:const TextStyle(color:AppColors.muted))]);});}
+
+class _StatusLine extends StatelessWidget { const _StatusLine(this.text,this.active); final String text;final bool active;@override Widget build(BuildContext context)=>Card(margin:const EdgeInsets.only(bottom:8),child:ListTile(leading:Icon(active?Icons.check_circle:Icons.circle_outlined,color:active?AppColors.green:AppColors.muted),title:Text(text,style:TextStyle(fontWeight:active?FontWeight.w800:FontWeight.w400))));}
+
+class _ReceiptsTab extends StatefulWidget { const _ReceiptsTab({required this.from,required this.to,required this.settlements});final DateTime from;final DateTime to;final List<_Settlement> settlements;@override State<_ReceiptsTab> createState()=>_ReceiptsTabState();}
+class _ReceiptsTabState extends State<_ReceiptsTab>{bool loading=false;Future<void> _pdf(bool share)async{setState(()=>loading=true);try{final bytes=await _receiptPdf(widget.from,widget.to,widget.settlements);if(share){await Printing.sharePdf(bytes:bytes,filename:'comprobantes_${_formatDate(widget.from).replaceAll('/','-')}.pdf');}else{await Printing.layoutPdf(onLayout:(_)=>bytes);}}finally{if(mounted)setState(()=>loading=false);}}@override Widget build(BuildContext context)=>Padding(padding:const EdgeInsets.all(20),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[const Icon(Icons.receipt_long_rounded,size:76,color:AppColors.green),const SizedBox(height:12),const Text('Comprobantes',textAlign:TextAlign.center,style:TextStyle(fontSize:23,fontWeight:FontWeight.w900)),Text('${widget.settlements.length} comprobantes · ${((widget.settlements.length+15)/16).floor()} página(s) A4',textAlign:TextAlign.center),const SizedBox(height:24),ElevatedButton.icon(onPressed:loading?null:()=>_pdf(false),style:ElevatedButton.styleFrom(backgroundColor:AppColors.green,foregroundColor:Colors.white),icon:const Icon(Icons.visibility_outlined),label:Text(loading?'Generando...':'Vista previa PDF')),const SizedBox(height:10),OutlinedButton.icon(onPressed:loading?null:()=>_pdf(true),icon:const Icon(Icons.share_outlined),label:const Text('Generar y compartir PDF')),const SizedBox(height:15),const Text('Se genera un único archivo PDF con hasta 16 comprobantes por hoja A4 (4 × 4), con línea de corte.',textAlign:TextAlign.center,style:TextStyle(color:AppColors.muted))]));}
+
+class _Settlement { _Settlement({required this.id,required this.name,required this.code});final String id;final String name;final String code;num liters=0;num subtotal=0;num discount=0;String concept='';num get net=>subtotal-discount;}
+List<_Settlement> _settlements(List<Map<String,dynamic>> producers,List<Map<String,dynamic>> deliveries,Map<String,Map<String,dynamic>> adjustments){final all=<String,_Settlement>{};for(final p in producers){final id=p['id'] as String? ?? '';if(id.isNotEmpty)all[id]=_Settlement(id:id,name:_text(p,'displayName','Sin nombre'),code:_text(p,'code',id));}for(final d in deliveries){final id=d['producerId'] as String? ?? '';final value=all.putIfAbsent(id,()=>_Settlement(id:id,name:_text(d,'producerName','Sin nombre'),code:_text(d,'producerCode',id)));value.liters+=_number(d['liters']);value.subtotal+=_number(d['_payment']);}for(final e in all.entries){final a=adjustments[e.key];if(a!=null){e.value.discount=_number(a['amount']);e.value.concept=_text(a,'concept','');}}return all.values.toList()..sort((a,b)=>a.name.compareTo(b.name));}
+Future<List<int>> _receiptPdf(DateTime from,DateTime to,List<_Settlement> settlements) async {final pdf=pw.Document();pdf.addPage(pw.MultiPage(pageFormat:PdfPageFormat.a4,margin:const pw.EdgeInsets.all(18),build:(_)=>[pw.Wrap(spacing:4,runSpacing:4,children:settlements.map((s)=>pw.Container(width:133,height:170,padding:const pw.EdgeInsets.all(7),decoration:pw.BoxDecoration(border:pw.Border.all(color:PdfColors.blueGrey,width:.7)),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text('Don Paguay · Comprobante',style:pw.TextStyle(fontWeight:pw.FontWeight.bold,fontSize:10)),pw.Divider(),pw.Text('Prov.: ${s.name}',style:pw.TextStyle(fontWeight:pw.FontWeight.bold,fontSize:9)),pw.Text('Qna.: ${_formatDate(from)} - ${_formatDate(to)}',style:const pw.TextStyle(fontSize:8)),pw.Text('Litros: ${s.liters.toStringAsFixed(2)} L',style:const pw.TextStyle(fontSize:8)),pw.Text('Subt.: \$${s.subtotal.toStringAsFixed(2)}',style:const pw.TextStyle(fontSize:8)),pw.Text('Desc.: \$${s.discount.toStringAsFixed(2)}',style:const pw.TextStyle(fontSize:8)),if(s.concept.isNotEmpty)pw.Text(s.concept,style:const pw.TextStyle(fontSize:7)),pw.Spacer(),pw.Container(width:double.infinity,color:PdfColors.blueGrey800,padding:const pw.EdgeInsets.all(4),child:pw.Text('TOTAL: \$${s.net.toStringAsFixed(2)} USD',style:pw.TextStyle(color:PdfColors.white,fontWeight:pw.FontWeight.bold,fontSize:9),textAlign:pw.TextAlign.center))]))).toList())]);return pdf.save();}
+
+*/
+
+class _MatrixReport extends StatelessWidget {
+  const _MatrixReport({required this.from, required this.to, required this.producers, required this.deliveries});
+  final DateTime from;
+  final DateTime to;
+  final List<Map<String, dynamic>> producers;
+  final List<Map<String, dynamic>> deliveries;
+
+  @override
+  Widget build(BuildContext context) {
+    final days = List<DateTime>.generate(to.difference(from).inDays + 1, (i) => DateTime(from.year, from.month, from.day + i));
+    final records = <String, Map<String, dynamic>>{};
+    for (final delivery in deliveries) {
+      final date = delivery['deliveryDate'];
+      if (date is Timestamp) records['${delivery['producerId']}_${_formatDate(date.toDate())}'] = delivery;
+    }
+    final active = producers.where((item) => item['active'] != false).toList();
+    final rows = <TableRow>[
+      TableRow(decoration: const BoxDecoration(color: Color(0xFFEAF1F3)), children: [
+        _matrixCell('Proveedor', bold: true),
+        ...days.map((day) => _matrixCell('${day.day}', bold: true)),
+        _matrixCell('Total', bold: true),
+      ]),
+    ];
+    for (final producer in active) {
+      final id = producer['id'] as String? ?? '';
+      num total = 0;
+      final cells = <Widget>[_matrixCell(_text(producer, 'displayName', 'Sin nombre'))];
+      for (final day in days) {
+        final record = records['${id}_${_formatDate(day)}'];
+        final liters = record == null ? null : _number(record['liters']);
+        if (liters != null) total += liters;
+        cells.add(_matrixCell(liters == null ? '—' : _litersText(liters)));
+      }
+      cells.add(_matrixCell(_litersText(total), bold: true));
+      rows.add(TableRow(children: cells));
+    }
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Resumen: ${_formatDate(from)} - ${_formatDate(to)}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 12),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Table(border: TableBorder.all(color: AppColors.border), defaultColumnWidth: const FixedColumnWidth(70), children: rows),
+        ),
+        const SizedBox(height: 12),
+        const Text('— = pendiente o sin registro. 0,00 = entrega confirmada sin litros.', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+      ]),
+    );
+  }
+
+  Widget _matrixCell(String value, {bool bold = false}) => SizedBox(
+    width: 70,
+    child: Padding(padding: const EdgeInsets.all(8), child: Text(value, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, fontWeight: bold ? FontWeight.w800 : FontWeight.w400))),
+  );
+}
+
+class _PaymentsTab extends StatelessWidget {
+  const _PaymentsTab({required this.search, required this.settlements, required this.onChanged, required this.onEdit});
+  final TextEditingController search;
+  final List<_Settlement> settlements;
+  final VoidCallback onChanged;
+  final ValueChanged<_Settlement> onEdit;
+  @override
+  Widget build(BuildContext context) {
+    final query = search.text.toLowerCase();
+    final results = settlements.where((item) => '${item.name} ${item.code}'.toLowerCase().contains(query)).toList();
+    return Column(children: [
+      Padding(padding: const EdgeInsets.all(16), child: TextField(controller: search, onChanged: (_) => onChanged(), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar productor o código...'))),
+      Expanded(child: ListView.separated(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), itemCount: results.length, separatorBuilder: (_, __) => const SizedBox(height: 8), itemBuilder: (context, index) {
+        final item = results[index];
+        return Card(child: ListTile(
+          title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: Text('${_litersText(item.liters)} L · Subtotal: \$${item.subtotal.toStringAsFixed(2)}\nDescuento: \$${item.discount.toStringAsFixed(2)}${item.concept.isEmpty ? '' : ' · ${item.concept}'}'),
+          trailing: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Text('\$${item.net.toStringAsFixed(2)}', style: const TextStyle(color: AppColors.green, fontWeight: FontWeight.w900)), TextButton(onPressed: () => onEdit(item), child: const Text('Editar'))]),
+        ));
+      })),
+    ]);
+  }
+}
+
+class _CloseFortnightTab extends StatelessWidget {
+  const _CloseFortnightTab({required this.periodKey, required this.collectorId, required this.from, required this.to, required this.settlements, required this.producers, required this.deliveries});
+  final String periodKey;
+  final String collectorId;
+  final DateTime from;
+  final DateTime to;
+  final List<_Settlement> settlements;
+  final List<Map<String, dynamic>> producers;
+  final List<Map<String, dynamic>> deliveries;
+  @override
+  Widget build(BuildContext context) => StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+    stream: FirebaseFirestore.instance.collection('fortnight_closures').doc(periodKey).snapshots(),
+    builder: (context, snapshot) {
+      final status = snapshot.data?.data()?['status'] as String? ?? 'En curso';
+      final today = DateTime.now();
+      final ended = !to.isAfter(DateTime(today.year, today.month, today.day));
+      return Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _StatusLine('En curso', status == 'En curso'),
+        _StatusLine('En revisión', status == 'En revisión'),
+        _StatusLine('Cerrada', status == 'Cerrada'),
+        const SizedBox(height: 20),
+        OutlinedButton.icon(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Revise la matriz para completar registros pendientes.'))), icon: const Icon(Icons.fact_check_outlined), label: const Text('Revisar pendientes')),
+        const SizedBox(height: 10),
+        ElevatedButton.icon(onPressed: status == 'Cerrada' || !ended ? null : () => FirebaseFirestore.instance.collection('fortnight_closures').doc(periodKey).set({'collectorId': collectorId, 'from': Timestamp.fromDate(from), 'to': Timestamp.fromDate(to), 'status': 'Cerrada', 'closedAt': FieldValue.serverTimestamp()}), style: ElevatedButton.styleFrom(backgroundColor: AppColors.green, foregroundColor: Colors.white), icon: const Icon(Icons.lock_outline), label: const Text('Cerrar quincena')),
+        const SizedBox(height: 14),
+        Text(ended ? 'El cierre queda registrado y requiere autorización para una reapertura.' : 'La quincena solo puede cerrarse cuando termine el período.', style: const TextStyle(color: AppColors.muted)),
+      ]));
+    },
+  );
+}
+
+class _StatusLine extends StatelessWidget {
+  const _StatusLine(this.label, this.active);
+  final String label;
+  final bool active;
+  @override Widget build(BuildContext context) => Card(margin: const EdgeInsets.only(bottom: 8), child: ListTile(leading: Icon(active ? Icons.check_circle : Icons.circle_outlined, color: active ? AppColors.green : AppColors.muted), title: Text(label, style: TextStyle(fontWeight: active ? FontWeight.w800 : FontWeight.w400))));
+}
+
+class _ReceiptsTab extends StatefulWidget {
+  const _ReceiptsTab({required this.from, required this.to, required this.settlements});
+  final DateTime from;
+  final DateTime to;
+  final List<_Settlement> settlements;
+  @override State<_ReceiptsTab> createState() => _ReceiptsTabState();
+}
+
+class _ReceiptsTabState extends State<_ReceiptsTab> {
+  bool _loading = false;
+  Future<void> _generate(bool share) async {
+    setState(() => _loading = true);
+    try {
+      final bytes = await _receiptPdf(widget.from, widget.to, widget.settlements);
+      if (share) {
+        await Printing.sharePdf(bytes: bytes, filename: 'comprobantes_${_formatDate(widget.from).replaceAll('/', '-')}.pdf');
+      } else {
+        await Printing.layoutPdf(onLayout: (_) => bytes);
+      }
+    } finally { if (mounted) setState(() => _loading = false); }
+  }
+  @override Widget build(BuildContext context) => Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    const Icon(Icons.receipt_long_rounded, size: 76, color: AppColors.green),
+    const SizedBox(height: 12), const Text('Comprobantes', textAlign: TextAlign.center, style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900)),
+    Text('${widget.settlements.length} comprobantes · ${((widget.settlements.length + 15) ~/ 16)} página(s) A4', textAlign: TextAlign.center),
+    const SizedBox(height: 24),
+    ElevatedButton.icon(onPressed: _loading ? null : () => _generate(false), style: ElevatedButton.styleFrom(backgroundColor: AppColors.green, foregroundColor: Colors.white), icon: const Icon(Icons.visibility_outlined), label: Text(_loading ? 'Generando...' : 'Vista previa PDF')),
+    const SizedBox(height: 10), OutlinedButton.icon(onPressed: _loading ? null : () => _generate(true), icon: const Icon(Icons.share_outlined), label: const Text('Generar y compartir PDF')),
+    const SizedBox(height: 15), const Text('Un archivo PDF con hasta 16 comprobantes por hoja A4 (4 × 4) y líneas de corte.', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
+  ]));
+}
+
+class _Settlement {
+  _Settlement({required this.id, required this.name, required this.code});
+  final String id; final String name; final String code;
+  num liters = 0; num subtotal = 0; num discount = 0; String concept = '';
+  num get net => subtotal - discount;
+}
+
+List<_Settlement> _settlements(List<Map<String, dynamic>> producers, List<Map<String, dynamic>> deliveries, Map<String, Map<String, dynamic>> adjustments) {
+  final values = <String, _Settlement>{};
+  for (final producer in producers) { final id = producer['id'] as String? ?? ''; if (id.isNotEmpty) values[id] = _Settlement(id: id, name: _text(producer, 'displayName', 'Sin nombre'), code: _text(producer, 'code', id)); }
+  for (final delivery in deliveries) { final id = delivery['producerId'] as String? ?? ''; final item = values.putIfAbsent(id, () => _Settlement(id: id, name: _text(delivery, 'producerName', 'Sin nombre'), code: _text(delivery, 'producerCode', id))); item.liters += _number(delivery['liters']); item.subtotal += _number(delivery['_payment']); }
+  for (final entry in values.entries) { final adjustment = adjustments[entry.key]; if (adjustment != null) { entry.value.discount = _number(adjustment['amount']); entry.value.concept = _text(adjustment, 'concept', ''); } }
+  return values.values.toList()..sort((a, b) => a.name.compareTo(b.name));
+}
+
+Future<Uint8List> _receiptPdf(DateTime from, DateTime to, List<_Settlement> settlements) async {
+  final pdf = pw.Document();
+  pdf.addPage(pw.MultiPage(pageFormat: PdfPageFormat.a4, margin: const pw.EdgeInsets.all(18), build: (_) => [
+    pw.Wrap(spacing: 4, runSpacing: 4, children: settlements.map((item) => pw.Container(width: 133, height: 170, padding: const pw.EdgeInsets.all(7), decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfColors.blueGrey)), child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+      pw.Text('Don Paguay · Comprobante', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10)), pw.Divider(),
+      pw.Text('Prov.: ${item.name}', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9)),
+      pw.Text('Qna.: ${_formatDate(from)} - ${_formatDate(to)}', style: const pw.TextStyle(fontSize: 8)),
+      pw.Text('Litros: ${item.liters.toStringAsFixed(2)} L', style: const pw.TextStyle(fontSize: 8)),
+      pw.Text('Subt.: \$${item.subtotal.toStringAsFixed(2)}', style: const pw.TextStyle(fontSize: 8)),
+      pw.Text('Desc.: \$${item.discount.toStringAsFixed(2)}', style: const pw.TextStyle(fontSize: 8)),
+      pw.Spacer(), pw.Container(width: double.infinity, color: PdfColors.blueGrey800, padding: const pw.EdgeInsets.all(4), child: pw.Text('TOTAL: \$${item.net.toStringAsFixed(2)} USD', textAlign: pw.TextAlign.center, style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 9))),
+    ]))).toList()),
+  ]));
+  return pdf.save();
+}
+
+class PaymentSummaryScreen extends StatelessWidget {
+  const PaymentSummaryScreen(
+      {super.key,
+      required this.from,
+      required this.to,
+      required this.deliveries,
+      required this.pricePerLiter});
+
+  final DateTime from;
+  final DateTime to;
+  final List<Map<String, dynamic>> deliveries;
+  final double pricePerLiter;
+
+  @override
+  Widget build(BuildContext context) {
+    final grouped = <String, _ProviderPayment>{};
+    for (final delivery in deliveries) {
+      final id = _text(delivery, 'producerId', 'sin-id');
+      final current = grouped[id] ?? _ProviderPayment(
+          name: _text(delivery, 'producerName', 'Sin nombre'),
+          code: _text(delivery, 'producerCode', id));
+      current.liters += _number(delivery['liters']);
+      current.total += _number(delivery['_payment']) == 0 && _number(delivery['liters']) > 0
+          ? _number(delivery['liters']) * pricePerLiter
+          : _number(delivery['_payment']);
+      grouped[id] = current;
+    }
+    final payments = grouped.values.toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+    final liters = payments.fold<num>(0, (total, payment) => total + payment.liters);
+    final total = payments.fold<num>(0, (sum, payment) => sum + payment.total);
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: AppColors.navy,
+        foregroundColor: Colors.white,
+        title: const Text('Pagos y comprobantes', style: TextStyle(fontSize: 16)),
+        centerTitle: true,
+      ),
+      body: Column(children: [
+        Container(
+          width: double.infinity,
+          margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          padding: const EdgeInsets.all(15),
+          decoration: BoxDecoration(
+              color: const Color(0xFFEAF6ED),
+              borderRadius: BorderRadius.circular(10)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Quincena: ${_formatDate(from)} - ${_formatDate(to)}',
+                style: const TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(child: _PaymentTotal('Proveedores', '${payments.length}')),
+              Expanded(child: _PaymentTotal('Litros', '${_litersText(liters)} L')),
+              Expanded(child: _PaymentTotal('Total', '\$${total.toStringAsFixed(2)}')),
+            ]),
+          ]),
+        ),
+        Expanded(
+          child: payments.isEmpty
+              ? const _ProducerMessage(
+                  icon: Icons.receipt_long_outlined,
+                  title: 'No hay registros en esta quincena',
+                  text: 'Registre litros para calcular los pagos.')
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  itemCount: payments.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  itemBuilder: (context, index) {
+                    final payment = payments[index];
+                    return Card(
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(9),
+                        side: const BorderSide(color: Color(0xFFE1E7E2))),
+                      child: ListTile(
+                        leading: const CircleAvatar(
+                            backgroundColor: Color(0xFFE4F2E7),
+                            child: Icon(Icons.person_rounded, color: AppColors.green)),
+                        title: Text(payment.name,
+                            style: const TextStyle(fontWeight: FontWeight.w800)),
+                        subtitle: Text('${payment.code} · ${_litersText(payment.liters)} L'),
+                        trailing: Text('\$${payment.total.toStringAsFixed(2)}',
+                            style: const TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.green)),
+                      ),
+                    );
+                  }),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
+          child: SizedBox(
+            height: 53,
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: payments.isEmpty
+                  ? null
+                  : () => showDialog<void>(
+                      context: context,
+                      builder: (dialogContext) => AlertDialog(
+                        icon: const Icon(Icons.picture_as_pdf_rounded,
+                            color: AppColors.green, size: 38),
+                        title: const Text('Comprobantes de pago'),
+                        content: Text(
+                            'Se prepararán ${payments.length} comprobantes para la quincena seleccionada. La exportación PDF se conectará en el siguiente paso.'),
+                        actions: [
+                          TextButton(
+                              onPressed: () => Navigator.of(dialogContext).pop(),
+                              child: const Text('Entendido')),
+                        ],
+                      )),
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              label: const Text('Ver comprobantes PDF'),
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.green,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7))),
+            ),
+          ),
+        ),
+      ]),
+      bottomNavigationBar: const _CollectorNavigation(selectedIndex: 3),
+    );
+  }
+}
+
+class _ProviderPayment {
+  _ProviderPayment({required this.name, required this.code});
+  final String name;
+  final String code;
+  num liters = 0;
+  num total = 0;
+}
+
+class _PaymentTotal extends StatelessWidget {
+  const _PaymentTotal(this.label, this.value);
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+          const SizedBox(height: 3),
+          Text(value, style: const TextStyle(fontWeight: FontWeight.w800)),
+        ],
+      );
 }
 
 class ReportChartScreen extends StatelessWidget {
@@ -1900,7 +3000,10 @@ class _ReportLine extends StatelessWidget {
 }
 
 class DailyRegistrationScreen extends StatefulWidget {
-  const DailyRegistrationScreen({super.key});
+  const DailyRegistrationScreen(
+      {super.key, this.initialDate, this.initialProducerId});
+  final DateTime? initialDate;
+  final String? initialProducerId;
 
   @override
   State<DailyRegistrationScreen> createState() =>
@@ -1908,6 +3011,208 @@ class DailyRegistrationScreen extends StatefulWidget {
 }
 
 class _DailyRegistrationScreenState extends State<DailyRegistrationScreen> {
+  final _search = TextEditingController();
+  late DateTime _selectedDate;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedDate = widget.initialDate ?? DateTime.now();
+  }
+
+  Future<void> _changeDate() async {
+    final date = await _pickFortnightDate(context, _selectedDate);
+    if (date != null) setState(() => _selectedDate = date);
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final collectorId = FirebaseAuth.instance.currentUser?.uid;
+    if (collectorId == null) return const LoginScreen();
+    return Scaffold(
+      appBar: AppBar(
+        title: const _LactiHeader(subtitle: 'Registro diario'),
+        backgroundColor: AppColors.navy,
+        foregroundColor: Colors.white,
+        centerTitle: true,
+        actions: const [
+          Padding(
+              padding: EdgeInsets.only(right: 8),
+              child: Icon(Icons.more_vert_rounded)),
+        ],
+      ),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance
+            .collection('producers')
+            .where('collectorId', isEqualTo: collectorId)
+            .snapshots(),
+        builder: (context, producerSnapshot) {
+          if (producerSnapshot.hasError) {
+            return const _ProducerMessage(
+                icon: Icons.cloud_off_rounded,
+                title: 'No se pueden cargar productores',
+                text: 'Revise su conexión e intente nuevamente.');
+          }
+          if (!producerSnapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: FirebaseFirestore.instance
+                  .collection('deliveries')
+                  .where('collectorId', isEqualTo: collectorId)
+                  .snapshots(),
+              builder: (context, deliverySnapshot) {
+                if (!deliverySnapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final query = _search.text.trim().toLowerCase();
+                final producers = producerSnapshot.data!.docs.where((document) {
+                  final data = document.data();
+                  final text = '${_text(data, 'displayName', '')} ${_text(data, 'code', '')}'
+                      .toLowerCase();
+                  return data['active'] != false &&
+                      (widget.initialProducerId == null ||
+                          document.id == widget.initialProducerId) &&
+                      (query.isEmpty || text.contains(query));
+                }).toList();
+                final existing = <String, DocumentSnapshot<Map<String, dynamic>>>{};
+                for (final delivery in deliverySnapshot.data!.docs) {
+                  final data = delivery.data();
+                  final date = data['deliveryDate'];
+                  final producerId = data['producerId'];
+                  if (date is Timestamp && producerId is String &&
+                      _sameLocalDay(date.toDate(), _selectedDate)) {
+                    existing[producerId] = delivery;
+                  }
+                }
+                return Column(children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                    child: InkWell(
+                      onTap: _changeDate,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                        decoration: BoxDecoration(
+                            border: Border.all(color: const Color(0xFFDCE2DC)),
+                            borderRadius: BorderRadius.circular(8)),
+                        child: Row(children: [
+                          const Icon(Icons.calendar_today_outlined, size: 18,
+                              color: AppColors.green),
+                          const SizedBox(width: 9),
+                          Expanded(child: Text(_formatLongDate(_selectedDate),
+                              style: const TextStyle(fontWeight: FontWeight.w700))),
+                          const Icon(Icons.expand_more_rounded),
+                        ]),
+                      ),
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(20, 6, 20, 8),
+                    child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text('Buscar proveedor',
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700))),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                    child: TextField(
+                      controller: _search,
+                      onChanged: (_) => setState(() {}),
+                      decoration: const InputDecoration(
+                        hintText: 'Nombre o código del proveedor...',
+                        prefixIcon: Icon(Icons.search_rounded),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Row(children: [
+                      const Icon(Icons.wb_sunny_outlined, color: Color(0xFFD99721)),
+                      const SizedBox(width: 8),
+                      Text('Registros de ${_formatDate(_selectedDate)}',
+                          style: const TextStyle(fontWeight: FontWeight.w800)),
+                    ]),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: producers.isEmpty
+                        ? const _ProducerMessage(
+                            icon: Icons.search_off_rounded,
+                            title: 'No se encontraron proveedores',
+                            text: 'Cambie la búsqueda o solicite una asignación.')
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                            itemCount: producers.length,
+                            separatorBuilder: (_, __) => const SizedBox(height: 8),
+                            itemBuilder: (context, index) {
+                              final producer = producers[index];
+                              final record = existing[producer.id];
+                              final isRegistered = record != null;
+                              return Card(
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(9),
+                                  side: const BorderSide(color: Color(0xFFE2E8E3))),
+                                child: ListTile(
+                                  leading: const CircleAvatar(
+                                    backgroundColor: Color(0xFFE3F1E6),
+                                    child: Icon(Icons.person_rounded, color: AppColors.green)),
+                                  title: Text(_text(producer.data(), 'displayName', 'Sin nombre'),
+                                      style: const TextStyle(fontWeight: FontWeight.w800)),
+                                  subtitle: Text(isRegistered
+                                      ? '${_litersText(_number(record.data()?['liters']))} L registrados'
+                                      : 'Pendiente de registro'),
+                                  trailing: IconButton(
+                                    icon: Icon(isRegistered ? Icons.edit_rounded : Icons.add_circle_outline_rounded,
+                                        color: AppColors.green),
+                                    tooltip: isRegistered ? 'Actualizar registro' : 'Registrar entrega',
+                                    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                                      builder: (_) => NewDeliveryScreen(
+                                        producer: producer,
+                                        selectedDate: _selectedDate,
+                                        existingDelivery: record,
+                                      ),
+                                    )),
+                                  ),
+                                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                                    builder: (_) => NewDeliveryScreen(
+                                      producer: producer,
+                                      selectedDate: _selectedDate,
+                                      existingDelivery: record,
+                                    ),
+                                  )),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ]);
+              });
+        },
+      ),
+      drawer: const CollectorDrawer(),
+      bottomNavigationBar: const _CollectorNavigation(selectedIndex: 1),
+    );
+  }
+}
+
+class DailyRecordsScreen extends StatefulWidget {
+  const DailyRecordsScreen({super.key, required this.date});
+  final DateTime date;
+
+  @override
+  State<DailyRecordsScreen> createState() => _DailyRecordsScreenState();
+}
+
+class _DailyRecordsScreenState extends State<DailyRecordsScreen> {
   final _search = TextEditingController();
 
   @override
@@ -1922,171 +3227,244 @@ class _DailyRegistrationScreenState extends State<DailyRegistrationScreen> {
     if (collectorId == null) return const LoginScreen();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Registro diario', style: TextStyle(fontSize: 16)),
-        backgroundColor: AppColors.green,
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.navy,
+        title: const _LactiHeader(subtitle: 'Registros del día'),
         centerTitle: true,
-        actions: const [
-          Padding(
-              padding: EdgeInsets.only(right: 8),
-              child: Icon(Icons.more_vert_rounded)),
-        ],
       ),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance
-            .collection('producers')
+            .collection('deliveries')
             .where('collectorId', isEqualTo: collectorId)
             .snapshots(),
         builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return const _ProducerMessage(
-                icon: Icons.cloud_off_rounded,
-                title: 'No se pueden cargar productores',
-                text: 'Revise su conexión e intente nuevamente.');
-          }
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final query = _search.text.trim().toLowerCase();
-          final producers = snapshot.data!.docs.where((document) {
-            final data = document.data();
-            final text = '${_text(data, 'displayName', '')} '
-                    '${_text(data, 'code', '')} '
-                    '${_text(data, 'identification', '')}'
-                .toLowerCase();
-            return data['active'] != false &&
-                (query.isEmpty || text.contains(query));
+          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+          final records = snapshot.data!.docs.where((doc) {
+            final value = doc.data()['deliveryDate'];
+            return value is Timestamp && _sameLocalDay(value.toDate(), widget.date);
           }).toList();
+          final query = _search.text.trim().toLowerCase();
+          final shownRecords = records.where((doc) => query.isEmpty ||
+              '${_text(doc.data(), 'producerName', '')} ${_text(doc.data(), 'producerCode', '')}'
+                  .toLowerCase().contains(query)).toList();
+          final total = records.fold<num>(0, (sum, item) => sum + _number(item.data()['liters']));
           return Column(children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 18, 20, 8),
-              child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('Buscar productor',
-                      style: TextStyle(
-                          fontSize: 12, fontWeight: FontWeight.w700))),
-            ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
-              child: SizedBox(
-                height: 40,
-                child: TextField(
-                  controller: _search,
-                  onChanged: (_) => setState(() {}),
-                  style: const TextStyle(fontSize: 12),
-                  decoration: InputDecoration(
-                    hintText: 'Código, nombre o cédula...',
-                    hintStyle: const TextStyle(fontSize: 12),
-                    suffixIcon: const Icon(Icons.search_rounded, size: 20),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 11),
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(7),
-                        borderSide: const BorderSide(color: Color(0xFFDCE0DD))),
-                    enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(7),
-                        borderSide: const BorderSide(color: Color(0xFFDCE0DD))),
-                    focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(7),
-                        borderSide: const BorderSide(
-                            color: AppColors.green, width: 1.4)),
-                  ),
+              padding: const EdgeInsets.all(16),
+              child: Card(
+                child: ListTile(
+                  leading: const Icon(Icons.calendar_today_outlined, color: AppColors.green),
+                  title: Text(_formatLongDate(widget.date), style: const TextStyle(fontWeight: FontWeight.w800)),
+                  subtitle: Text('Total diario: ${_litersText(total)} L'),
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: SizedBox(
-                height: 39,
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text('Escaneo QR: próximamente.'))),
-                  icon: const Icon(Icons.qr_code_scanner_rounded),
-                  label: const Text('Escanear QR'),
-                  style: ElevatedButton.styleFrom(
-                    textStyle: const TextStyle(
-                        fontSize: 12, fontWeight: FontWeight.w700),
-                    backgroundColor: AppColors.green,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(6)),
-                  ),
-                ),
-              ),
-            ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 23, 20, 10),
-              child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('Últimos productores',
-                      style: TextStyle(
-                          fontSize: 12, fontWeight: FontWeight.w800))),
-            ),
-            Expanded(
-              child: producers.isEmpty
-                  ? const _ProducerMessage(
-                      icon: Icons.search_off_rounded,
-                      title: 'No se encontraron productores',
-                      text: 'Cambie la búsqueda o solicite una asignación.',
-                    )
-                  : Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          border: Border.all(color: const Color(0xFFE2E5E2)),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: ListView.separated(
-                            padding: EdgeInsets.zero,
-                            itemCount: producers.length,
-                            separatorBuilder: (_, index) => const Divider(
-                                height: 1, color: Color(0xFFE6E8E6)),
-                            itemBuilder: (context, index) {
-                              final producer = producers[index];
-                              final data = producer.data();
-                              return ListTile(
-                                dense: true,
-                                minVerticalPadding: 0,
-                                contentPadding:
-                                    const EdgeInsets.symmetric(horizontal: 10),
-                                title: Text(
-                                    _text(data, 'displayName', 'Sin nombre'),
-                                    style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700)),
-                                trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(_text(data, 'code', producer.id),
-                                          style: const TextStyle(fontSize: 12)),
-                                      const SizedBox(width: 10),
-                                      const Icon(Icons.chevron_right_rounded,
-                                          size: 19),
-                                    ]),
-                                onTap: () => Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                        builder: (_) => NewDeliveryScreen(
-                                            producer: producer))),
-                              );
-                            }),
-                      ),
-                    ),
-            ),
+            Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: TextField(
+              controller: _search,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'Buscar proveedor o código...'),
+            )),
+            Expanded(child: shownRecords.isEmpty
+                ? const _ProducerMessage(icon: Icons.event_busy_outlined, title: 'Sin registros en esta fecha', text: 'Puede registrar una nueva entrega desde Registro.')
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+                    itemCount: shownRecords.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final record = shownRecords[index];
+                      final data = record.data();
+                      return Card(child: ListTile(
+                        leading: const CircleAvatar(child: Icon(Icons.person_rounded, color: AppColors.green)),
+                        title: Text(_text(data, 'producerName', 'Sin nombre'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                        subtitle: Text(_number(data['liters']) == 0
+                            ? '0 L · Sin entrega'
+                            : '${_litersText(_number(data['liters']))} L'),
+                        trailing: IconButton(icon: const Icon(Icons.edit_rounded, color: AppColors.green), onPressed: () async {
+                          final producer = await FirebaseFirestore.instance.collection('producers').doc(data['producerId'] as String).get();
+                          if (context.mounted && producer.exists) {
+                            _showEditDeliverySheet(context, producer, record, widget.date);
+                          }
+                        }),
+                      ));
+                    },
+                  )),
           ]);
         },
       ),
-      drawer: const CollectorDrawer(),
       bottomNavigationBar: const _CollectorNavigation(selectedIndex: 1),
     );
   }
 }
 
+class PendingDeliveriesScreen extends StatelessWidget {
+  const PendingDeliveriesScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final collectorId = FirebaseAuth.instance.currentUser?.uid;
+    if (collectorId == null) return const LoginScreen();
+    final today = DateTime.now();
+    final start = _fortnightStart(today);
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: AppColors.navy,
+        title: const _LactiHeader(subtitle: 'Pendientes de la quincena'),
+        centerTitle: true,
+      ),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('producers').where('collectorId', isEqualTo: collectorId).snapshots(),
+        builder: (context, producerSnapshot) {
+          if (!producerSnapshot.hasData) return const Center(child: CircularProgressIndicator());
+          return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: FirebaseFirestore.instance.collection('deliveries').where('collectorId', isEqualTo: collectorId).snapshots(),
+            builder: (context, deliverySnapshot) {
+              if (!deliverySnapshot.hasData) return const Center(child: CircularProgressIndicator());
+              final registered = <String>{};
+              for (final delivery in deliverySnapshot.data!.docs) {
+                final data = delivery.data();
+                final day = data['deliveryDate'];
+                final producerId = data['producerId'];
+                if (day is Timestamp && producerId is String) registered.add('${producerId}_${_formatDate(day.toDate())}');
+              }
+              final pending = <({DocumentSnapshot<Map<String, dynamic>> producer, DateTime date})>[];
+              for (var day = start; day.isBefore(DateTime(today.year, today.month, today.day)); day = day.add(const Duration(days: 1))) {
+                for (final producer in producerSnapshot.data!.docs.where((item) => item.data()['active'] != false)) {
+                  if (!registered.contains('${producer.id}_${_formatDate(day)}')) pending.add((producer: producer, date: day));
+                }
+              }
+              return pending.isEmpty
+                  ? const _ProducerMessage(icon: Icons.check_circle_outline, title: 'Sin pendientes', text: 'Todos los proveedores tienen registros en los días anteriores de esta quincena.')
+                  : ListView.separated(
+                      padding: const EdgeInsets.all(16),
+                      itemCount: pending.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 9),
+                      itemBuilder: (context, index) {
+                        final item = pending[index];
+                        return Card(child: ListTile(
+                          leading: Text('${item.date.day}\n${item.date.month}', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w900)),
+                          title: Text(_text(item.producer.data() ?? {}, 'displayName', 'Sin nombre'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                          subtitle: const Text('Pendiente de registro'),
+                          trailing: FilledButton(
+                            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => DailyRegistrationScreen(initialDate: item.date, initialProducerId: item.producer.id))),
+                            child: const Text('Ir a registro'),
+                          ),
+                        ));
+                      });
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+Future<void> _showEditDeliverySheet(
+    BuildContext context,
+    DocumentSnapshot<Map<String, dynamic>> producer,
+    DocumentSnapshot<Map<String, dynamic>> delivery,
+    DateTime date) async {
+  final data = delivery.data() ?? {};
+  final liters = TextEditingController(text: _number(data['liters']).toString());
+  final observation = TextEditingController(text: _text(data, 'observation', ''));
+  final reason = TextEditingController(text: _text(data, 'correctionReason', ''));
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (sheetContext) => Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheetContext).bottom),
+      child: StatefulBuilder(builder: (context, setSheetState) {
+        var saving = false;
+        Future<void> save() async {
+          final value = double.tryParse(liters.text.trim().replaceAll(',', '.'));
+          if (value == null || value < 0 || reason.text.trim().isEmpty) return;
+          setSheetState(() => saving = true);
+          await delivery.reference.update({
+            'liters': value,
+            'observation': observation.text.trim(),
+            'correctionReason': reason.text.trim(),
+            'correctedAt': FieldValue.serverTimestamp(),
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+          if (context.mounted) Navigator.of(context).pop();
+        }
+        Future<void> cancelRecord() async {
+          if (reason.text.trim().isEmpty) return;
+          final confirmed = await showDialog<bool>(
+              context: context,
+              builder: (context) => AlertDialog(
+                    title: const Text('Anular registro'),
+                    content: const Text('El registro se conservará como anulado y dejará de sumar litros. ¿Desea continuar?'),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancelar')),
+                      FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Anular')),
+                    ],
+                  ));
+          if (confirmed != true) return;
+          await delivery.reference.update({
+            'liters': 0,
+            'status': 'cancelled',
+            'cancellationReason': reason.text.trim(),
+            'correctedAt': FieldValue.serverTimestamp(),
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+          if (context.mounted) Navigator.of(context).pop();
+        }
+        return Container(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+          decoration: const BoxDecoration(
+            color: AppColors.cream,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+          ),
+          child: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(child: Container(width: 42, height: 4, decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(4)))),
+              const SizedBox(height: 16),
+              const Text('Editar registro', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 14),
+              Text('Proveedor: ${_text(producer.data() ?? {}, 'displayName', 'Sin nombre')}', style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text('Fecha: ${_formatLongDate(date)}'),
+              const SizedBox(height: 16),
+              Text('Valor anterior: ${_litersText(_number(data['liters']))} L', style: const TextStyle(color: AppColors.muted)),
+              const SizedBox(height: 10),
+              TextField(controller: liters, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Nuevo valor (L)')),
+              const SizedBox(height: 12),
+              TextField(controller: observation, decoration: const InputDecoration(labelText: 'Observación')),
+              const SizedBox(height: 12),
+              TextField(controller: reason, maxLines: 2, decoration: const InputDecoration(labelText: 'Motivo de la corrección', hintText: 'Ej. Error de digitación')),
+              const SizedBox(height: 18),
+              SizedBox(width: double.infinity, height: 50, child: ElevatedButton.icon(
+                onPressed: saving ? null : save,
+                icon: const Icon(Icons.save_outlined),
+                label: Text(saving ? 'Guardando...' : 'Guardar cambios'),
+                style: ElevatedButton.styleFrom(backgroundColor: AppColors.green, foregroundColor: Colors.white),
+              )),
+              const SizedBox(height: 8),
+              Center(child: TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancelar'))),
+              Center(child: TextButton(
+                onPressed: saving ? null : cancelRecord,
+                style: TextButton.styleFrom(foregroundColor: const Color(0xFFB3261E)),
+                child: const Text('Anular registro'),
+              )),
+            ],
+          )),
+        );
+      }),
+    ),
+  );
+  liters.dispose(); observation.dispose(); reason.dispose();
+}
+
 class NewDeliveryScreen extends StatefulWidget {
-  const NewDeliveryScreen({super.key, required this.producer});
+  const NewDeliveryScreen(
+      {super.key,
+      required this.producer,
+      required this.selectedDate,
+      this.existingDelivery});
   final DocumentSnapshot<Map<String, dynamic>> producer;
+  final DateTime selectedDate;
+  final DocumentSnapshot<Map<String, dynamic>>? existingDelivery;
 
   @override
   State<NewDeliveryScreen> createState() => _NewDeliveryScreenState();
@@ -2095,17 +3473,28 @@ class NewDeliveryScreen extends StatefulWidget {
 class _NewDeliveryScreenState extends State<NewDeliveryScreen> {
   final _form = GlobalKey<FormState>();
   final _liters = TextEditingController();
-  final _temperature = TextEditingController();
-  final _density = TextEditingController();
   final _observation = TextEditingController();
+  final _correctionReason = TextEditingController();
   bool _saving = false;
+
+  bool get _isEditing => widget.existingDelivery != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final data = widget.existingDelivery?.data();
+    if (data != null) {
+      _liters.text = _number(data['liters']).toString();
+      _observation.text = _text(data, 'observation', '');
+      _correctionReason.text = _text(data, 'correctionReason', '');
+    }
+  }
 
   @override
   void dispose() {
     _liters.dispose();
-    _temperature.dispose();
-    _density.dispose();
     _observation.dispose();
+    _correctionReason.dispose();
     super.dispose();
   }
 
@@ -2117,9 +3506,15 @@ class _NewDeliveryScreenState extends State<NewDeliveryScreen> {
     final collectorId = FirebaseAuth.instance.currentUser?.uid;
     if (collectorId == null) return;
     final data = widget.producer.data()!;
-    final now = DateTime.now();
+    final date = DateTime(widget.selectedDate.year, widget.selectedDate.month,
+        widget.selectedDate.day);
     setState(() => _saving = true);
     try {
+      final historySnapshot = await FirebaseFirestore.instance
+          .collection('price_history')
+          .get();
+      final price = _priceForDate(
+          date, historySnapshot.docs.map((document) => document.data()));
       final delivery = <String, dynamic>{
         'producerId': widget.producer.id,
         'producerName': _text(data, 'displayName', 'Sin nombre'),
@@ -2127,21 +3522,35 @@ class _NewDeliveryScreenState extends State<NewDeliveryScreen> {
         'collectorId': collectorId,
         'liters': _decimal(_liters.text),
         'observation': _observation.text.trim(),
-        'deliveryDate': Timestamp.fromDate(now),
-        'createdAt': FieldValue.serverTimestamp(),
+        'deliveryDate': Timestamp.fromDate(date),
+        'updatedAt': FieldValue.serverTimestamp(),
       };
-      final temperature = _decimal(_temperature.text);
-      final density = _decimal(_density.text);
-      if (temperature != null) delivery['temperature'] = temperature;
-      if (density != null) delivery['density'] = density;
-      await FirebaseFirestore.instance.collection('deliveries').add(delivery);
+      if (_isEditing) {
+        delivery['correctionReason'] = _correctionReason.text.trim();
+        delivery['correctedAt'] = FieldValue.serverTimestamp();
+      }
+      final document = widget.existingDelivery == null
+          ? FirebaseFirestore.instance
+              .collection('deliveries')
+              .doc(_deliveryKey(collectorId, widget.producer.id, date))
+          : widget.existingDelivery!.reference;
+      if (_isEditing) {
+        await document.update(delivery);
+      } else {
+        delivery['createdAt'] = FieldValue.serverTimestamp();
+        // La tarifa queda congelada con la entrega, incluso si luego se
+        // registra una tarifa retroactiva para otra fecha.
+        delivery['unitPrice'] = price;
+        await document.set(delivery);
+      }
       if (!mounted) return;
       Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
           builder: (_) => DeliverySuccessScreen(
               producerName: _text(data, 'displayName', 'Sin nombre'),
               producerCode: _text(data, 'code', widget.producer.id),
               liters: _decimal(_liters.text) ?? 0,
-              date: now)));
+              date: date,
+              wasEdited: _isEditing)));
     } on FirebaseException {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -2157,8 +3566,9 @@ class _NewDeliveryScreenState extends State<NewDeliveryScreen> {
     final producer = widget.producer.data()!;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Nueva entrega', style: TextStyle(fontSize: 16)),
-        backgroundColor: AppColors.green,
+        title: Text(_isEditing ? 'Actualizar registro' : 'Nueva entrega',
+            style: const TextStyle(fontSize: 16)),
+        backgroundColor: AppColors.navy,
         foregroundColor: Colors.white,
         centerTitle: true,
         actions: const [
@@ -2206,6 +3616,22 @@ class _NewDeliveryScreenState extends State<NewDeliveryScreen> {
                     style: const TextStyle(fontSize: 13)),
               ),
             ),
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 18),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF3F8F3),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(children: [
+                const Icon(Icons.calendar_today_outlined,
+                    size: 17, color: AppColors.green),
+                const SizedBox(width: 8),
+                Text(_formatLongDate(widget.selectedDate),
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+              ]),
+            ),
             const Divider(height: 30, color: Color(0xFFE5E7E5)),
             const _FieldTitle('Litros entregados *'),
             const SizedBox(height: 8),
@@ -2246,28 +3672,13 @@ class _NewDeliveryScreenState extends State<NewDeliveryScreen> {
                 ),
                 validator: (value) {
                   final liters = _decimal(value ?? '');
-                  return liters == null || liters <= 0
-                      ? 'Ingrese una cantidad válida.'
+                  return liters == null || liters < 0
+                      ? 'Ingrese 0 o una cantidad positiva.'
                       : null;
                 },
               ),
             ),
-            const SizedBox(height: 24),
-            const Text('Calidad (opcional)',
-                style: TextStyle(fontWeight: FontWeight.w800)),
-            const SizedBox(height: 9),
-            Row(children: [
-              Expanded(
-                  child: _DeliveryField(
-                      label: 'Temperatura (°C)',
-                      controller: _temperature,
-                      hint: '4,2')),
-              const SizedBox(width: 12),
-              Expanded(
-                  child: _DeliveryField(
-                      label: 'Densidad', controller: _density, hint: '1,029')),
-            ]),
-            const SizedBox(height: 18),
+            const SizedBox(height: 22),
             const _FieldTitle('Observación'),
             const SizedBox(height: 6),
             SizedBox(
@@ -2284,6 +3695,20 @@ class _NewDeliveryScreenState extends State<NewDeliveryScreen> {
                 ),
               ),
             ),
+            if (_isEditing) ...[
+              const SizedBox(height: 18),
+              const _FieldTitle('Motivo de la corrección'),
+              const SizedBox(height: 6),
+              TextFormField(
+                controller: _correctionReason,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                    hintText: 'Ej. Error de digitación'),
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Indique el motivo de la corrección.'
+                    : null,
+              ),
+            ],
             const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
@@ -2297,7 +3722,11 @@ class _NewDeliveryScreenState extends State<NewDeliveryScreen> {
                         child: CircularProgressIndicator(
                             color: Colors.white, strokeWidth: 2.5))
                     : const Icon(Icons.save_outlined),
-                label: Text(_saving ? 'Guardando...' : 'Guardar entrega'),
+                label: Text(_saving
+                    ? 'Guardando...'
+                    : _isEditing
+                        ? 'Guardar cambios'
+                        : 'Guardar registro'),
                 style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.green,
                     foregroundColor: Colors.white,
@@ -2352,11 +3781,13 @@ class DeliverySuccessScreen extends StatelessWidget {
       required this.producerName,
       required this.producerCode,
       required this.liters,
-      required this.date});
+      required this.date,
+      this.wasEdited = false});
   final String producerName;
   final String producerCode;
   final double liters;
   final DateTime date;
+  final bool wasEdited;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -2371,7 +3802,7 @@ class DeliverySuccessScreen extends StatelessWidget {
                   child:
                       Icon(Icons.check_rounded, color: Colors.white, size: 48)),
               const SizedBox(height: 25),
-              const Text('¡Entrega registrada\ncon éxito!',
+              Text(wasEdited ? '¡Registro actualizado\ncon éxito!' : '¡Entrega registrada\ncon éxito!',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
               const SizedBox(height: 28),
@@ -2403,7 +3834,7 @@ class DeliverySuccessScreen extends StatelessWidget {
                 child: OutlinedButton.icon(
                     onPressed: () => Navigator.of(context).pushReplacement(
                         MaterialPageRoute<void>(
-                            builder: (_) => const DailyRegistrationScreen())),
+                    builder: (_) => const DailyRegistrationScreen())),
                     icon: const Icon(Icons.add, size: 25),
                     label: const Text('Nueva entrega',
                         style: TextStyle(fontWeight: FontWeight.w700)),
@@ -2420,9 +3851,9 @@ class DeliverySuccessScreen extends StatelessWidget {
                 child: ElevatedButton.icon(
                     onPressed: () => Navigator.of(context).pushReplacement(
                         MaterialPageRoute<void>(
-                            builder: (_) => const DeliveryHistoryScreen())),
+                    builder: (_) => const CollectorReportsScreen())),
                     icon: const Icon(Icons.list_alt_rounded),
-                    label: const Text('Ver historial',
+                    label: const Text('Ver reportes',
                         style: TextStyle(fontWeight: FontWeight.w700)),
                     style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.green,
@@ -2471,7 +3902,7 @@ class ProducerDetailScreen extends StatelessWidget {
     final date = _date(data['registeredAt']);
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.green,
+        backgroundColor: AppColors.navy,
         foregroundColor: Colors.white,
         title:
             const Text('Detalle del productor', style: TextStyle(fontSize: 16)),
@@ -2553,7 +3984,8 @@ class ProducerDetailScreen extends StatelessWidget {
               child: OutlinedButton.icon(
                 onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                        builder: (_) => NewDeliveryScreen(producer: producer))),
+                        builder: (_) => NewDeliveryScreen(
+                            producer: producer, selectedDate: DateTime.now()))),
                 icon: const Icon(Icons.add_circle_outline),
                 label: const Text('Registrar nueva entrega'),
                 style: OutlinedButton.styleFrom(
@@ -2565,7 +3997,7 @@ class ProducerDetailScreen extends StatelessWidget {
         ),
       ),
       drawer: const CollectorDrawer(),
-      bottomNavigationBar: const _CollectorNavigation(),
+      bottomNavigationBar: const _CollectorNavigation(selectedIndex: 2),
     );
   }
 }
@@ -2603,6 +4035,45 @@ String _text(Map<String, dynamic> data, String field, String fallback) {
 }
 
 num _number(dynamic value) => value is num ? value : 0;
+
+/// Devuelve la última tarifa cuya vigencia ya había comenzado en la fecha de
+/// la entrega. Las entregas anteriores al primer cambio conservan $0.44.
+num _priceForDate(DateTime deliveryDate, Iterable<Map<String, dynamic>> history) {
+  final day = DateTime(deliveryDate.year, deliveryDate.month, deliveryDate.day);
+  num selected = 0.44;
+  DateTime? selectedDate;
+  for (final item in history) {
+    final rawDate = item['effectiveDate'];
+    if (rawDate is! Timestamp) continue;
+    final effective = rawDate.toDate();
+    final effectiveDay = DateTime(effective.year, effective.month, effective.day);
+    if (effectiveDay.isAfter(day)) continue;
+    if (selectedDate == null || effectiveDay.isAfter(selectedDate)) {
+      selectedDate = effectiveDay;
+      selected = _number(item['price']);
+    }
+  }
+  return selected;
+}
+
+/// Para las entregas nuevas se usa siempre la tarifa guardada en el propio
+/// documento. En las entregas antiguas sin esa tarifa, no se aplican cambios
+/// de precio creados después de que la entrega fue registrada.
+num _deliveryPrice(
+    Map<String, dynamic> delivery, Iterable<Map<String, dynamic>> history) {
+  final frozen = delivery['unitPrice'];
+  if (frozen is num) return frozen;
+  final deliveryDate = delivery['deliveryDate'];
+  if (deliveryDate is! Timestamp) return 0.44;
+  final created = delivery['createdAt'];
+  final createdAt = created is Timestamp ? created.toDate() : null;
+  final applicable = history.where((item) {
+    if (createdAt == null) return true;
+    final configured = item['createdAt'];
+    return configured is! Timestamp || !configured.toDate().isAfter(createdAt);
+  });
+  return _priceForDate(deliveryDate.toDate(), applicable);
+}
 
 String _date(dynamic value) {
   if (value is! Timestamp) return 'No registrada';
@@ -2786,10 +4257,10 @@ class _CollectorNavigation extends StatelessWidget {
           NavigationDestination(
               icon: Icon(Icons.assignment_outlined), label: 'Registro'),
           NavigationDestination(
-              icon: Icon(Icons.calendar_today_outlined), label: 'Historial'),
+              icon: Icon(Icons.groups_outlined), label: 'Proveedores'),
           NavigationDestination(
               icon: Icon(Icons.description_outlined), label: 'Reportes'),
-          NavigationDestination(icon: Icon(Icons.more_horiz), label: 'Más'),
+          NavigationDestination(icon: Icon(Icons.menu_rounded), label: 'Menú'),
         ],
       );
 }
@@ -2813,7 +4284,7 @@ Future<void> _navigateCollector(BuildContext context, int index) async {
   final Widget destination = switch (index) {
     0 => CollectorDashboard(name: name),
     1 => const DailyRegistrationScreen(),
-    2 => const DeliveryHistoryScreen(),
+    2 => const ProviderHubScreen(),
     3 => const CollectorReportsScreen(),
     _ => CollectorDashboard(name: name),
   };

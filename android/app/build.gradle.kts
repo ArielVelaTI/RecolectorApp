@@ -38,6 +38,16 @@ android {
     }
 }
 
+dependencies {
+    // Mantiene Firebase Auth en una versión compatible con Kotlin 2.1 del
+    // proyecto; no modifica las cuentas ni datos existentes en Firebase.
+    implementation("com.google.firebase:firebase-auth:23.2.0")
+}
+
+configurations.configureEach {
+    resolutionStrategy.force("com.google.firebase:firebase-auth:23.2.0")
+}
+
 flutter {
     source = "../.."
 }
